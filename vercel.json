@@ -6,13 +6,17 @@
   "installCommand": "npm ci --include=dev",
   "fluid": true,
   "functions": {
-    "api/[...path].ts": {
+    "api/gateway.ts": {
       "maxDuration": 60,
       "memory": 1024,
       "includeFiles": "{node_modules/mongodb-memory-server/**,node_modules/mongodb-memory-server-core/**}"
     }
   },
   "rewrites": [
+    {
+      "source": "/api/((?!gateway$).*)",
+      "destination": "/api/gateway?__p=$1"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
