@@ -24,9 +24,11 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   })
   app.register(sensible)
 
+  const demoMode = options.demoWriteGuard ?? env.DEMO_MODE
+
   // WHY: register before routes so demo forbid/rate-limit runs for all /api writes.
   registerDemoWriteGuard(app, {
-    enabled: options.demoWriteGuard ?? env.DEMO_MODE,
+    enabled: demoMode,
   })
 
   app.get('/health', async () => ({
@@ -36,6 +38,7 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
 
   app.register(calendarsRoutes, {
     prefix: '/api/calendars',
+    demoMode,
   })
 
   app.register(demoRoutes, {

@@ -1,10 +1,13 @@
 /**
  * Public demo write policy (DEMO_MODE).
  *
- * Allow: DnD (shift), exception edits, demo reset.
- * Forbid: wipe-style deletes, calendar create spam, event/split clutter.
+ * Allow: DnD (shift), exception edits, layer create (capped) + layer delete, demo reset.
+ * Forbid: calendar create/delete, other wipe-style deletes, event/split clutter.
  * Rate-limit: reset (and a generous ceiling on allowed mutations).
  */
+
+/** Max layers per calendar in DEMO_MODE; enforced atomically by the layer-create route. */
+export const DEMO_MAX_LAYERS = 3
 
 export type DemoWriteDecision =
   | { action: 'allow' }
@@ -12,15 +15,16 @@ export type DemoWriteDecision =
   | { action: 'rateLimit'; bucket: 'reset' | 'mutation'; reason: string }
 
 export const DEMO_WRITE_GUARD_SUMMARY = {
-  allowed: ['shift', 'exceptions', 'reset'] as const,
+  allowed: ['shift', 'exceptions', 'createLayer', 'deleteLayer', 'reset'] as const,
   forbidden: [
     'createCalendar',
-    'deleteLayer',
+    'deleteCalendar',
     'addEvent',
     'split',
     'unsplit',
     'updateCalendar',
   ] as const,
+  maxLayers: DEMO_MAX_LAYERS,
   rateLimits: {
     reset: { max: 2, windowMs: 60_000 },
     mutation: { max: 120, windowMs: 60_000 },
@@ -28,7 +32,7 @@ export const DEMO_WRITE_GUARD_SUMMARY = {
 } as const
 
 const FORBIDDEN_MESSAGE =
-  'This write is disabled in demo mode. Drag-and-drop, exception edits, and POST /api/demo/reset are allowed.'
+  'This write is disabled in demo mode. Drag-and-drop, exception edits, layer add/delete, and POST /api/demo/reset are allowed.'
 
 /**
  * Classify a mutating API request under demo write rules.
@@ -72,16 +76,27 @@ export function classifyDemoWrite(
     }
   }
 
-  // DELETE /api/calendars/:id/layers/:layerKey — wipe-style delete
+  // DELETE /api/calendars/:id/layers/:layerKey — allowed; reset restores the sample
   if (
     normalizedMethod === 'DELETE' &&
     /^\/api\/calendars\/[^/]+\/layers\/[^/]+$/.test(path)
   ) {
     return {
-      action: 'forbid',
-      code: 'demo_delete_layer_forbidden',
-      reason:
-        'Layer delete is disabled in demo mode. Use POST /api/demo/reset to restore the sample.',
+      action: 'rateLimit',
+      bucket: 'mutation',
+      reason: 'Demo mutations are rate-limited to reduce spam.',
+    }
+  }
+
+  // POST /api/calendars/:id/layers — allowed; the route enforces DEMO_MAX_LAYERS
+  if (
+    normalizedMethod === 'POST' &&
+    /^\/api\/calendars\/[^/]+\/layers$/.test(path)
+  ) {
+    return {
+      action: 'rateLimit',
+      bucket: 'mutation',
+      reason: 'Demo mutations are rate-limited to reduce spam.',
     }
   }
 

@@ -43,7 +43,7 @@ afterAll(async () => {
 })
 
 describe('demo write guard routes', () => {
-  it('forbids create calendar and layer delete in demo mode', async () => {
+  it('forbids create calendar and calendar delete in demo mode', async () => {
     const { calendar } = await ensurePortfolioSample({
       startDate: '2026-03-02T00:00:00.000Z',
     })
@@ -58,10 +58,80 @@ describe('demo write guard routes', () => {
 
     const del = await app.inject({
       method: 'DELETE',
-      url: `/api/calendars/${calendar.id}/layers/plan`,
+      url: `/api/calendars/${calendar.id}`,
     })
     expect(del.statusCode).toBe(403)
-    expect(del.json().code).toBe('demo_delete_layer_forbidden')
+    expect(del.json().code).toBe('demo_delete_forbidden')
+  })
+
+  it('allows layer create up to 3 layers, then 403s until one is deleted', async () => {
+    const { calendar } = await ensurePortfolioSample({
+      startDate: '2026-03-02T00:00:00.000Z',
+    })
+    expect(calendar.layers).toHaveLength(2)
+
+    const third = await app.inject({
+      method: 'POST',
+      url: `/api/calendars/${calendar.id}/layers`,
+      payload: { key: 'reading', name: 'Reading', chainBehavior: 'linked' },
+    })
+    expect(third.statusCode).toBe(201)
+    expect(third.json().layers).toHaveLength(3)
+
+    const fourth = await app.inject({
+      method: 'POST',
+      url: `/api/calendars/${calendar.id}/layers`,
+      payload: { key: 'music', name: 'Music' },
+    })
+    expect(fourth.statusCode).toBe(403)
+    expect(fourth.json()).toMatchObject({
+      code: 'demo_layer_limit_reached',
+      maxLayers: 3,
+    })
+
+    const del = await app.inject({
+      method: 'DELETE',
+      url: `/api/calendars/${calendar.id}/layers/reading`,
+    })
+    expect(del.statusCode).toBe(200)
+    expect(del.json().layers).toHaveLength(2)
+
+    const retry = await app.inject({
+      method: 'POST',
+      url: `/api/calendars/${calendar.id}/layers`,
+      payload: { key: 'music', name: 'Music' },
+    })
+    expect(retry.statusCode).toBe(201)
+  })
+
+  it('holds the 3-layer cap under concurrent creates', async () => {
+    const { calendar } = await ensurePortfolioSample({
+      startDate: '2026-03-02T00:00:00.000Z',
+    })
+    const responses = await Promise.all(
+      ['a', 'b', 'c', 'd'].map((key) =>
+        app.inject({
+          method: 'POST',
+          url: `/api/calendars/${calendar.id}/layers`,
+          payload: { key, name: key.toUpperCase() },
+        })
+      )
+    )
+    expect(responses.filter((r) => r.statusCode === 201)).toHaveLength(1)
+    const stored = await CalendarModel.findById(calendar.id).lean().exec()
+    expect(stored?.layers).toHaveLength(3)
+  })
+
+  it('rejects a duplicate layer key with 409', async () => {
+    const { calendar } = await ensurePortfolioSample({
+      startDate: '2026-03-02T00:00:00.000Z',
+    })
+    const dup = await app.inject({
+      method: 'POST',
+      url: `/api/calendars/${calendar.id}/layers`,
+      payload: { key: 'plan', name: 'Plan again' },
+    })
+    expect(dup.statusCode).toBe(409)
   })
 
   it('allows shift and exception edits', async () => {
@@ -116,6 +186,9 @@ describe('demo write guard routes', () => {
     const body = status.json()
     expect(body.writeGuard.enabled).toBe(true)
     expect(body.writeGuard.allowed).toContain('shift')
-    expect(body.writeGuard.forbidden).toContain('deleteLayer')
+    expect(body.writeGuard.allowed).toContain('createLayer')
+    expect(body.writeGuard.allowed).toContain('deleteLayer')
+    expect(body.writeGuard.forbidden).toContain('createCalendar')
+    expect(body.writeGuard.maxLayers).toBe(3)
   })
 })
