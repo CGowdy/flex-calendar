@@ -1290,9 +1290,19 @@ export async function shiftScheduledItems(
   return toCalendarDTO(calendar)
 }
 
+export class LayerCreateViaUpdateForbiddenError extends Error {
+  constructor(public readonly layerKey: string) {
+    super(
+      `Creating layer "${layerKey}" via calendar PATCH is not allowed in this mode`
+    )
+    this.name = 'LayerCreateViaUpdateForbiddenError'
+  }
+}
+
 export async function updateCalendar(
   calendarId: string,
-  payload: UpdateCalendarInput
+  payload: UpdateCalendarInput,
+  options: { allowCreateLayers?: boolean } = {}
 ): Promise<CalendarDTO | null> {
   if (!Types.ObjectId.isValid(calendarId)) {
     return null
@@ -1301,6 +1311,7 @@ export async function updateCalendar(
   const calendar = await CalendarModel.findById(calendarId).exec()
   if (!calendar) return null
 
+  const allowCreateLayers = options.allowCreateLayers !== false
   let modified = false
 
   if (payload.layers && payload.layers.length > 0) {
@@ -1308,6 +1319,9 @@ export async function updateCalendar(
     for (const patch of payload.layers) {
       const target = byKey.get(patch.key)
       if (!target) {
+        if (!allowCreateLayers) {
+          throw new LayerCreateViaUpdateForbiddenError(patch.key)
+        }
         if (!patch.name) {
           throw new Error(`Layer ${patch.key} requires a name when creating`)
         }
@@ -1321,13 +1335,19 @@ export async function updateCalendar(
       if (typeof patch.color === 'string') target.color = patch.color
       if (typeof patch.description === 'string') target.description = patch.description
       if (typeof patch.chainBehavior === 'string') {
-        target.autoShift = resolveChainBehavior(
-          patch.chainBehavior,
-          patch.autoShift,
-          patch.kind ?? target.kind ?? 'standard'
-        )
+        // WHY: key `exceptions` is an exception layer even when stored kind is stale.
+        target.autoShift = isExceptionLayer({
+          key: target.key,
+          kind: patch.kind ?? target.kind,
+        })
+          ? false
+          : resolveChainBehavior(
+              patch.chainBehavior,
+              patch.autoShift,
+              patch.kind ?? target.kind ?? 'standard'
+            )
       } else if (typeof patch.autoShift === 'boolean') {
-        target.autoShift = patch.autoShift
+        target.autoShift = isExceptionLayer(target) ? false : patch.autoShift
       }
       if (typeof patch.kind === 'string') {
         target.kind = patch.kind

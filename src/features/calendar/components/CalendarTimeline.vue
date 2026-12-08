@@ -11,6 +11,7 @@ import type {
   Calendar,
   ScheduledItem,
 } from '@/features/calendar/types/calendar'
+import { isExceptionLayer } from '@/features/calendar/utils/isExceptionLayer'
 
 const props = withDefaults(
   defineProps<{
@@ -125,7 +126,7 @@ function handleChainBehaviorChange(
   value: string
 ) {
   const chainBehavior = value === 'linked' ? 'linked' : 'independent'
-  if (kind === 'exception' && chainBehavior === 'linked') {
+  if (isExceptionLayer({ key: layerKey, kind }) && chainBehavior === 'linked') {
     return
   }
   store.updateLayerChainBehavior(layerKey, chainBehavior)
@@ -246,10 +247,10 @@ function formatDate(date: Date | null): string {
               <span class="sr-only">Chain setting for {{ layer.name }}</span>
               <select
                 class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
-                :value="layer.kind === 'exception' ? 'independent' : layer.chainBehavior"
-                :disabled="layer.kind === 'exception' || store.isLoading"
+                :value="isExceptionLayer(layer) ? 'independent' : layer.chainBehavior"
+                :disabled="isExceptionLayer(layer) || store.isLoading"
                 :title="
-                  layer.kind === 'exception'
+                  isExceptionLayer(layer)
                     ? 'Exception layers stay independent (dates block scheduling)'
                     : 'Linked shifts followers; Independent moves only this item'
                 "

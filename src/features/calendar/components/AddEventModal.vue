@@ -4,6 +4,7 @@ import type {
   Calendar,
   CreateScheduledItemRequest,
 } from '@/features/calendar/types/calendar'
+import { isExceptionLayer } from '@/features/calendar/utils/isExceptionLayer'
 import Modal from './ui/Modal.vue'
 import FormInput from './ui/FormInput.vue'
 import Button from './ui/Button.vue'
@@ -34,7 +35,7 @@ const formError = reactive({
 })
 
 const availableLayers = computed(() =>
-  props.calendar.layers.filter((layer) => layer.kind !== 'exception')
+  props.calendar.layers.filter((layer) => !isExceptionLayer(layer))
 )
 
 function resetForm() {
