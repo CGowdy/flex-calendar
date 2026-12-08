@@ -227,3 +227,43 @@ export function addValidSchoolDays(
   return result
 }
 
+export function previousSchoolDate(
+  currentDate: Date,
+  includeWeekends: boolean,
+  blockedDates?: Set<string>
+): Date {
+  let candidate = addDays(currentDate, -1)
+  let guard = 0
+  while (guard < 2000) {
+    if (!includeWeekends && isWeekend(candidate)) {
+      candidate = addDays(candidate, -1)
+      guard += 1
+      continue
+    }
+    if (blockedDates && isBlockedDate(candidate, blockedDates)) {
+      candidate = addDays(candidate, -1)
+      guard += 1
+      continue
+    }
+    return candidate
+  }
+  return candidate
+}
+
+export function subtractValidSchoolDays(
+  date: Date,
+  steps: number,
+  includeWeekends: boolean,
+  blockedDates?: Set<string>
+): Date {
+  if (steps <= 0) {
+    return new Date(date)
+  }
+
+  let result = new Date(date)
+  for (let i = 0; i < steps; i++) {
+    result = previousSchoolDate(result, includeWeekends, blockedDates)
+  }
+  return result
+}
+

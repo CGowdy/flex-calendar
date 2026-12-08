@@ -821,3 +821,100 @@ describe('useScheduleAdjuster exception displacement', () => {
   })
 })
 
+
+describe('linked overlap resolutions', () => {
+  function buildLinkedCalendar(): Calendar {
+    return {
+      id: 'cal-overlap-adjust',
+      name: 'Overlap Adjust',
+      startDate: toUtcIso('2026-03-02'),
+      includeWeekends: false,
+      includeExceptions: false,
+      layers: [
+        {
+          key: 'plan',
+          name: 'Plan',
+          color: '#2563eb',
+          description: '',
+          chainBehavior: 'linked',
+          kind: 'standard',
+        },
+      ],
+      scheduledItems: [
+        {
+          id: 'p1',
+          date: toUtcIso('2026-03-02'),
+          layerKey: 'plan',
+          sequenceIndex: 1,
+          title: 'Day 1',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'p2',
+          date: toUtcIso('2026-03-03'),
+          layerKey: 'plan',
+          sequenceIndex: 2,
+          title: 'Day 2',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'p3',
+          date: toUtcIso('2026-03-04'),
+          layerKey: 'plan',
+          sequenceIndex: 3,
+          title: 'Day 3',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+      ],
+    }
+  }
+
+  const dayOf = (calendar: Calendar, id: string) =>
+    new Date(calendar.scheduledItems.find((entry) => entry.id === id)!.date)
+      .toISOString()
+      .slice(0, 10)
+
+  const seqOf = (calendar: Calendar, id: string) =>
+    calendar.scheduledItems.find((entry) => entry.id === id)!.sequenceIndex
+
+  it('new-chain-head allows overlap and promotes the moved item to sequence 1', () => {
+    const adjuster = useScheduleAdjuster()
+    const shifted = adjuster.shiftScheduledItemsLocally(buildLinkedCalendar(), {
+      scheduledItemId: 'p3',
+      shiftByDays: -2,
+      overlapResolution: 'new-chain-head',
+    })
+
+    expect(dayOf(shifted, 'p3')).toBe('2026-03-02')
+    expect(dayOf(shifted, 'p1')).toBe('2026-03-02')
+    expect(dayOf(shifted, 'p2')).toBe('2026-03-03')
+    expect(seqOf(shifted, 'p3')).toBe(1)
+    expect(seqOf(shifted, 'p1')).toBe(2)
+    expect(seqOf(shifted, 'p2')).toBe(3)
+  })
+
+  it('push-preceding moves earlier items back so the drop day is clean', () => {
+    const adjuster = useScheduleAdjuster()
+    const shifted = adjuster.shiftScheduledItemsLocally(buildLinkedCalendar(), {
+      scheduledItemId: 'p3',
+      shiftByDays: -2,
+      overlapResolution: 'push-preceding',
+    })
+
+    expect(dayOf(shifted, 'p3')).toBe('2026-03-02')
+    expect(dayOf(shifted, 'p2')).toBe('2026-02-27')
+    expect(dayOf(shifted, 'p1')).toBe('2026-02-26')
+    expect(seqOf(shifted, 'p1')).toBe(1)
+    expect(seqOf(shifted, 'p2')).toBe(2)
+    expect(seqOf(shifted, 'p3')).toBe(3)
+  })
+})

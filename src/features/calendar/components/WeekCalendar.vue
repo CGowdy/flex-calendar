@@ -16,6 +16,7 @@ import {
   isWeekendDay,
 } from '@/features/calendar/composables/useDateUtils'
 import { buildExceptionLookup } from '@/features/calendar/composables/useExceptionLookup'
+import { chainHeadIdsByLayer } from '@/features/calendar/utils/chainHead'
 
 const props = withDefaults(
   defineProps<{
@@ -35,6 +36,7 @@ const ghostStyle = computed(() => props.ghostStyle ?? 'connected')
 const CELL_GAP_PX = 8.6
 const DAY_PADDING_PX = 0
 const hoveredEventId = ref<string | null>(null)
+const chainHeadIds = computed(() => chainHeadIdsByLayer(props.calendar))
 
 const emit = defineEmits<{
   (event: 'select-day', dayId: string): void
@@ -406,6 +408,7 @@ const headerLabel = computed(() => {
         :cell-padding-px="DAY_PADDING_PX"
         :get-layer-color="getLayerColor"
         :can-add-event="canAddEvent"
+        :chain-head-ids="chainHeadIds"
         class="min-h-[140px]"
         @select-day="(dayId) => emit('select-day', dayId)"
         @add-event="(payload) => emit('add-event', payload)"

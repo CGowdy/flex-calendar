@@ -21,6 +21,9 @@ const props = defineProps<{
   description?: string
   highlighted?: boolean
   treatAsHead?: boolean
+  /** Domain chain head (lowest sequence on a linked layer). */
+  isChainHead?: boolean
+  scheduledItemId?: string
 }>()
 
 const attrs = useAttrs()
@@ -122,6 +125,8 @@ const ghostStyleOverrides = computed(() => {
     :class="[baseClasses, shapeClasses, isGhost ? 'justify-center' : 'justify-start']"
     :style="[computedStyle, ghostStyleOverrides]"
     :draggable="props.isGhost ? undefined : attrs.draggable"
+    :data-scheduled-item-id="isGhost ? undefined : scheduledItemId"
+    :data-chain-head="!isGhost && isChainHead ? 'true' : undefined"
   >
     <span
       v-if="highlighted && !isGhost"
@@ -139,7 +144,26 @@ const ghostStyleOverrides = computed(() => {
     </template>
     <template v-else>
       <span
-        v-if="showLabel"
+        v-if="showLabel && isChainHead"
+        class="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[0.65rem] font-bold"
+        :style="{ color }"
+        title="Chain head"
+        aria-label="Chain head"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 16 16"
+          fill="currentColor"
+          class="h-3.5 w-3.5"
+          aria-hidden="true"
+        >
+          <path
+            d="M8 1.5 9.8 5.2l4.1.3-3.1 2.8.9 4-3.7-2.1L4.3 12.3l.9-4L2.1 5.5l4.1-.3L8 1.5Z"
+          />
+        </svg>
+      </span>
+      <span
+        v-else-if="showLabel"
         class="h-2 w-2 rounded-full"
         :style="{ backgroundColor: color }"
       />

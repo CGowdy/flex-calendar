@@ -38,6 +38,7 @@ const props = withDefaults(
     getLayerColor: (layerKey: string) => string
     /** When false, hide the day-cell quick-add (+) control. */
     canAddEvent?: boolean
+    chainHeadIds?: Set<string>
   }>(),
   {
     canAddEvent: true,
@@ -130,6 +131,8 @@ const isOtherMonth = computed(() => !props.isSameMonth)
             :highlighted="hoveredEventId === display.base.id"
             :description="display.base.description"
             :treat-as-head="isDragging && draggingSegmentId === display.segmentId"
+            :is-chain-head="chainHeadIds?.has(display.base.id) ?? false"
+            :scheduled-item-id="display.base.id"
             type="button"
             :title="display.isContinuation ? `${display.base.title} (continues)` : display.base.title"
             draggable="true"

@@ -3,12 +3,13 @@
 // Context: Calendar creation forced everyone through the setup wizard modal.
 // Decision: Default to an inline quick-add form with an optional wizard entry point.
 // Consequences: Experienced users create calendars faster while the guided flow remains available.
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 
 import { useCalendarStore } from '@stores/useCalendarStore'
 import { fetchDemoStatus } from '@api/demoApi'
+import { useReflowAnimation } from '@/features/calendar/composables/useReflowAnimation'
 import SetupWizard from './SetupWizard.vue'
 import CalendarTimeline from './CalendarTimeline.vue'
 import DraggableCalendarGrid from './DraggableCalendarGrid.vue'
@@ -341,12 +342,15 @@ function handleSelectDay(scheduledItemId: string) {
   }
 }
 
+const reflowAnimation = useReflowAnimation({ durationMs: 420 })
+
 async function handleShiftCalendar(payload: ShiftScheduledItemsRequest) {
   if (!selectedCalendar.value) {
     return
   }
 
   shiftInProgress.value = true
+  const firstPositions = reflowAnimation.capturePositions()
   try {
     const updated = await calendarStore.shiftScheduledItem(payload)
     if (updated && selectedDayId.value) {
@@ -357,6 +361,8 @@ async function handleShiftCalendar(payload: ShiftScheduledItemsRequest) {
         selectedDayId.value = updated.scheduledItems[0]?.id ?? null
       }
     }
+    await nextTick()
+    reflowAnimation.play(firstPositions)
   } finally {
     shiftInProgress.value = false
   }
