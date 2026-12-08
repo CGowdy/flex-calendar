@@ -275,7 +275,8 @@ function formatDate(date: Date | null): string {
       </ul>
       <EmptyState
         v-if="upcomingItems.length === 0"
-        description="You're ahead of schedule! No remaining items scheduled."
+        title="No upcoming items"
+        description="Nothing left in this window. Jump the mini calendar or switch layers if you expected more."
         class="text-center"
       />
     </section>

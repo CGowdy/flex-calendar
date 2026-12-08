@@ -47,6 +47,6 @@ export interface CalendarDTO {
 
 export type CalendarSummaryDTO = Pick<
   CalendarDTO,
-  'id' | 'name' | 'startDate' | 'layers'
+  'id' | 'name' | 'presetKey' | 'startDate' | 'layers'
 >
 

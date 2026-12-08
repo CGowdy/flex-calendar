@@ -146,6 +146,7 @@ function toCalendarSummary(calendar: CalendarDocument): CalendarSummaryDTO {
   return {
     id: dto.id,
     name: dto.name,
+    presetKey: dto.presetKey,
     startDate: dto.startDate,
     layers: dto.layers,
   }

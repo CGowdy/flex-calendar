@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import type { CalendarSummary } from '@/features/calendar/types/calendar'
 
-const props = defineProps<{
-  calendars: CalendarSummary[]
-  selectedId: string | null
-  disabled?: boolean
-  createOptionLabel?: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    calendars: CalendarSummary[]
+    selectedId: string | null
+    disabled?: boolean
+    createOptionLabel?: string
+    /** When false, hide the create-calendar option (public demo). */
+    allowCreate?: boolean
+  }>(),
+  {
+    allowCreate: true,
+  }
+)
 
 const emit = defineEmits<{
   (event: 'update:selectedId', id: string | null): void
@@ -48,7 +55,7 @@ function handleChange(event: Event) {
     >
       {{ calendar.name }}
     </option>
-    <option :value="CREATE_CALENDAR_OPTION">
+    <option v-if="allowCreate" :value="CREATE_CALENDAR_OPTION">
       {{ createOptionLabel ?? '+ Create new calendar…' }}
     </option>
   </select>

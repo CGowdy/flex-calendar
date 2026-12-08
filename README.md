@@ -140,6 +140,14 @@ For a public demo host, set `DEMO_MODE=true` so the API seeds on boot, exposes `
 
 This uses the same `MONGODB_URI` configured for the API.
 
+### Portfolio demo walkthrough
+
+1. Open `/` — product landing (capabilities, GitHub, demo CTA; accounts marked coming soon).
+2. Click **View a demo** → `/demo` loads the seeded **Portfolio Sample**.
+3. In month view, drag a Day item; linked followers reflow and skip weekends/exceptions.
+4. Optional: **Manage Exceptions**, then **Reset demo** to restore the sample.
+5. No login required. Sign-in / create-account stay placeholders until real auth ships.
+
 ## Environment Variables
 
 See `env.example` for defaults. Key values:
