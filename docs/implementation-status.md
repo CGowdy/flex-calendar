@@ -1,328 +1,188 @@
 # Flex Calendar - Implementation Status Report
 
-Generated: 2025-11-15
+Generated: 2026-12-07
 
-> **ADR-lite (2025-11-14)**
-> Context: Smart reflow + exception-aware utilities landed upstream.
-> Decision: Refresh status to capture the new chaining behavior and reprioritize roadmap.
-> Consequences: Progress now reflects ~60% MVP completion with Holiday CRUD as the next gating item.
->
+> **ADR-lite (2026-12-07)**
+> Context: Portfolio demo work landed on `main` via PRs **#7–#11** (sample seed, DEMO_MODE write guard, Vercel SPA + `/api` gateway, landing + View a demo).
+> Decision: Refresh this status file to match shipped `main`, mark the portfolio demo **shipped**, and list deferred ops + Collin’s fresh UI bugs as open (docs-only; no code fixes in the refresh PR).
+> Consequences: Status is no longer stuck on the 2025-11 “exception CRUD is the gate” framing; demo hosting is live, with known follow-ups outside the demo spine.
+
 > **ADR-lite (2025-11-15)**
-> Context: Front-end calendar components were a mix of bespoke CSS blocks and utility classes, making dark mode, theming, and future contributions inconsistent.
-> Decision: Migrate the entire `src/features/calendar/components` folder to Tailwind-only utility styling, codify the patterns in `docs/HowTo.md`, and drop the old scoped styles.
-> Consequences: UI work now has a consistent token vocabulary (slate/brand palette, gradient CTAs, card shells) and hot reload for style tweaks no longer requires digging through style blocks.
+> Context: Front-end calendar components were a mix of bespoke CSS blocks and utility classes.
+> Decision: Migrate `src/features/calendar/components` to Tailwind-only utility styling and document patterns in `docs/HowTo.md`.
+> Consequences: UI work shares a consistent token vocabulary; style tweaks hot-reload without scoped CSS archaeology.
 
 ## Executive Summary
 
-Foundational infrastructure remains strong and the latest merge delivered the long-awaited **smart chain-move reflow** (skips weekends/exceptions) across the client composable, server service, and shared date utilities. On 2025-11-15 we also unified the entire calendar feature UI on Tailwind utility classes, eliminating bespoke CSS and documenting the patterns in `HowTo.md`. With those pieces in place, the product is now roughly **55-60% complete** toward the MVP: core generation, chaining, and UI scaffolding work, yet exception CRUD, reference-layer delta tracking, and catch-up tooling are still outstanding.
+**Portfolio interactive demo is shipped on `main`.** A visitor can open the public landing, click **View a demo**, land on the seeded Portfolio Sample (~30 Mon–Fri items, visible exceptions, chain on), drag to reflow, and reset—without signing in. Public mutations are soft-guarded under `DEMO_MODE`.
 
-## ✅ Fully Implemented
+Core product spine remains strong: calendar CRUD, layered plans, month DnD, smart chain reflow (weekends/exceptions), exception manager, Tailwind calendar UI. Broader MVP leftovers (catch-up planner, ICS, reference deltas, real auth) stay out of scope for the demo.
+
+Rough product completion toward the **full** MVP is still ~55–65%; the **portfolio demo walkthrough** is complete pending ops polish and two open UI bugs (below).
+
+## ✅ Portfolio demo (shipped on `main`)
+
+Merged PRs that define the live demo:
+
+| PR | What landed |
+| --- | --- |
+| **#7** | Portfolio sample seed (~30 items), boot seed + `POST /api/demo/reset` paths |
+| **#8** *(commit on main)* | `DEMO_MODE` public write guard + rate limits (allow shift/exceptions/reset; block wipe/create spam) |
+| **#9** | Vercel SPA hosting wiring (`vercel.json`, serverless `/api`) |
+| **#10** | Product landing, **View a demo** → `/demo`, demo guide banner, empty-state polish |
+| **#11** | Multi-segment `/api/demo/*` routes via `api/gateway.ts` rewrite |
+
+**What works in the public demo:**
+- [x] Landing at `/` with product pitch, GitHub link, primary **View a demo**, coming-soon account CTAs
+- [x] `/demo` auto-selects Portfolio Sample; demo banner (DnD / exceptions / Reset)
+- [x] Same-origin SPA + `/api` on Vercel (gateway rewrite for multi-segment demo routes)
+- [x] `DEMO_MODE` seed-on-boot, reset endpoint, write guard for destructive routes
+- [x] Month drag-and-drop + chain reflow that skips weekends/exception dates (standard linked layer)
+
+**Public URLs (as of 2026-12-07):**
+- Production team alias: `https://flex-calendar-collins-projects-1cbab5ee.vercel.app`
+- Stable project alias: `https://flex-calendar-ecru.vercel.app`
+- Do **not** treat `https://flex-calendar.vercel.app` as this app yet (still points at a different project)
+
+### Deferred (demo ops / product — not blocking the walkthrough)
+
+- [ ] **Real auth** — accounts / Sign in / Create account remain coming-soon; API stays demo-guarded, not user-scoped
+- [ ] **MongoDB Atlas** — public instance currently uses in-memory Mongo (`MONGODB_URI=memory`); durable Atlas URI still pending
+- [ ] **Git-linked Vercel** — project exists and deploys via MCP/dashboard; push-to-deploy from `CGowdy/flex-calendar` still needs Git link on the existing project (do not create a second Hobby project)
+- [ ] **Reclaim `flex-calendar.vercel.app`** — platform subdomain currently serves a different app; reassign when ready
+
+## 🐛 Open bugs (reported by Collin — not fixed in the status-refresh PR)
+
+1. **`+` control does nothing in demo/UI** — the add/`+` affordance in the calendar UI is a no-op (or appears broken) during the demo walkthrough; needs investigation (demo write-guard hiding create flows vs. unbound handler).
+2. **Moving an exception day reflows later days** — dragging/moving an item on the **exception** layer currently chains/reflows followers. Exception layers should stay **independent** (no chain). Standard linked layers should keep reflowing; exception layer moves must not.
+
+## ✅ Fully Implemented (product core)
 
 ### Infrastructure & Core
-- [x] **Bun-first dev workflow and Docker Compose** - Complete
-- [x] **Workflow and Product Spec documentation** - Complete
-- [x] **Fastify API server** with `/api/calendars` routes
-- [x] **MongoDB persistence** with Mongoose models
-- [x] **Vue 3 + TypeScript** frontend with Composition API
-- [x] **Pinia store** for state management
+- [x] **Bun-first dev workflow and Docker Compose**
+- [x] **Workflow / HowTo / Product Spec documentation**
+- [x] **Fastify API** with `/api/calendars` (+ `/api/demo` under DEMO_MODE)
+- [x] **MongoDB persistence** with Mongoose (local Docker, memory, or Atlas-ready URI)
+- [x] **Vue 3 + TypeScript** frontend (Composition API, Pinia, TanStack Query)
 - [x] **Zod validation** schemas
-- [x] **Tailwind-first styling** for calendar feature components (cards, drawers, calendars, wizards)
+- [x] **Tailwind-first styling** for calendar feature components
+- [x] **CI** — lint, type-check, unit + server tests, build (`.github/workflows/ci.yml`)
 
 ### Basic Calendar Management
-- [x] **Setup Wizard UI** - Basic form exists
-- [x] **Calendar creation** - Can create calendars with layers
-- [x] **Multiple calendar support** - Can create and switch between calendars
-- [x] **Layer system** - Supports multiple layers (reference, progress, exceptions)
-- [x] **Calendar-level chaining toggle** - `chainBehavior` per layer governs whether items are linked
-- [x] **Patterned labeling** - Supports `{n}` token in `titlePattern` for event titles
-- [x] **Basic event generation** - Generates events with sequential numbering
+- [x] **Setup Wizard UI** — create calendars with layers, weekdays, exception seeding
+- [x] **Multiple calendar support**
+- [x] **Layer system** — standard / exception kinds, visibility, colors, chain behavior
+- [x] **Patterned labeling** — `{n}` token in `titlePattern`
+- [x] **Basic event generation** — sequential numbered items
+- [x] **Exception manager** — dashboard drawer + `PATCH /api/calendars/:id/exceptions`
+- [x] **Layer deletion** — implemented (blocked under DEMO_MODE write guard)
 
 ### UI Components
-- [x] **CalendarDashboard** - Main dashboard view
-- [x] **CalendarTimeline** - Sidebar with stats and upcoming lessons
-- [x] **MonthCalendar** - Month view with drag-and-drop
-- [x] **WeekCalendar** - Week view (exists but minimal)
-- [x] **DayCalendar** - Day view (exists but minimal)
-- [x] **DraggableCalendarGrid** - Board view with shift buttons
-- [x] **SetupWizard** - Creation form
+- [x] **LandingView** — portfolio entry
+- [x] **CalendarDashboard** — main dashboard (+ demo entry path)
+- [x] **CalendarTimeline** — sidebar stats / upcoming
+- [x] **MonthCalendar** — month view with drag-and-drop
+- [x] **WeekCalendar** — week view (present; not required for demo script)
+- [x] **DayCalendar** — day view (stub/minimal — avoid in demo)
+- [x] **DraggableCalendarGrid** — board view with shift buttons
+- [x] **SetupWizard** / **ExceptionsManager** / **DemoGuideBanner**
 
 ## ⚠️ Partially Implemented
 
-### 1. Setup Wizard: generate plan (items/events, weekdays, exceptions, labels)
-**Status: ~80% complete**
+### 1. Setup Wizard: generate plan
+**Status: ~80%**
 
-**What works:**
-- ✅ Start date input
-- ✅ Total days input (default 170)
-- ✅ Weekday selection (`includeWeekends` toggle)
-- ✅ Multiple layer selection
-- ✅ Label pattern support (`titlePattern` with `{n}` token)
-- ✅ Exception seeding UI (global vs targeted scope) that wires into calendar creation
+**Works:** start date, total days, weekday toggle, layers, `{n}` labels, exception seeding into create.
 
-**What's missing:**
-- ❌ **ICS URL import** - Not implemented (marked as future in spec)
+**Missing:** ICS URL / bulk import (future).
 
-**Code locations:**
-- `src/features/calendar/components/SetupWizard.vue` - Exception form + payload mapping
-- `src/server/services/calendarService.ts: createCalendar()` - Applies seeded exception entries during generation
+### 2. Chain move with reflow
+**Status: ~85%** (with known exception-layer bug above)
 
-### 2. Chain Move with reflow (drag/drop or date change)
-**Status: ~85% complete**
+**Works:** DnD + button shifting; smart reflow via `generateValidSchoolDates()`; layer-scoped reflow; unit coverage in `useScheduleAdjuster.spec.ts`.
 
-**What works:**
-- ✅ **Drag-and-drop** and **button shifting** stay stable in `MonthCalendar.vue` and `DraggableCalendarGrid.vue`.
-- ✅ **Smart reflow algorithm** now respects the `includeWeekends` toggle and exception exclusions using `generateValidSchoolDates()`.
-- ✅ **Layer-aware reflow** still scopes to linked calendars or user-specified layer keys.
-- ✅ **Unit tests** (`useScheduleAdjuster.spec.ts`) cover weekend/holiday skipping to guard regressions.
+**Missing / broken:**
+- Date picker / direct date entry
+- Collision warnings on overlap
+- **Bug:** exception-layer moves incorrectly reflow later days (see Open bugs)
 
-**What's missing:**
-- ❌ **Date picker/direct date entry** — still limited to drag/drop or +/- buttons. *High priority for UX*
-- ❌ **Collision detection + warnings** if a manual edit overlaps an existing day.
+### 3. Patterned labeling
+**Status: ~80%** — `{n}` works; richer tokens + regenerate-after-edit still open.
 
-**Code locations:**
-- `src/server/utils/dateUtils.ts` - `nextSchoolDate()` and `generateValidSchoolDates()`
-- `src/server/services/calendarService.ts:shiftCalendarDays()` - server-side reflow
-- `src/features/calendar/composables/useScheduleAdjuster.ts` - client reflow + tests
+### 4. Exceptions: add/remove and reflow
+**Status: ~75%**
 
-### 3. Patterned labeling with tokens
-**Status: ~80% complete**
+**Works:** exception layers, wizard seeding, Exceptions Manager CRUD, API PATCH, reflow skip for standard linked layers, Playwright smoke historically covered exception skip.
 
-**What works:**
-- ✅ `{n}` token support in `titlePattern` for event titles
-- ✅ Auto-incremented labels ("Day 1", "Day 2", etc.)
+**Missing:** ICS/bulk upload; grid hint when a drag lands on an exception.
 
-**What's missing:**
-- ❌ More complex patterns like "Week {weekNumber} Day {weekdayIndex}" (marked as future)
-- ❌ Label regeneration after changes
+**Regression / bug:** exception **items** themselves should not chain (Open bugs #2). Docs previously claimed exception layers were fully independent of chain logic; treat that as **intended**, not fully true in current UI until fixed.
 
-### 4. Exceptions: add/remove and reflow schedule
-**Status: ~70% complete**
+### 5. Layered calendars
+**Status: ~90%** — multi-layer, visibility, colors, stacked entries. No reference-vs-progress delta UI (cancelled for generic calendar direction; see below).
 
-**What works:**
-- ✅ Exception layers (`kind: 'exception'`) remain independent of chain logic.
-- ✅ Date utilities and reflow logic skip weekends and exception entries (global + per-layer scope).
-- ✅ Dashboard now includes an **Exceptions Manager** drawer for adding/removing blackout dates, with per-event targeting.
-- ✅ API endpoint `PATCH /api/calendars/:id/exceptions` plus Playwright smoke coverage.
+### 6. Fractional items via split
+**Status: ~60%** — `POST .../split` + day-drawer control + metadata in UI; missing unsplit polish, custom durations, animations.
 
-**What's missing:**
-- ❌ No ICS import or bulk upload yet.
-- ❌ No visual hint in the calendar grid when a drag hits an exception (tracked in Nice-to-have).
+## ❌ Not Implemented (broader MVP — out of portfolio-demo scope)
 
-**Code locations:**
-- `src/server/services/calendarService.ts:updateExceptions()`
-- `src/server/utils/dateUtils.ts` (exception lookup + blocked dates)
-- `src/features/calendar/components/ExceptionsManager.vue`
+- **Catch-up Planner** (rules, forecast, apply) — 0%
+- **Sick/blocked-day flows** beyond exception manager — not started as a distinct feature
+- **Timeline reference deltas / parity forecasts** — cancelled for generic-calendar direction; basic timeline stats remain
+- **ICS export / subscribe** — 0% (v1.2+)
+- **Real multi-user auth/roles** — non-goal historically; still deferred for public productization
 
-### 5. Layered calendars (reference, progress, exceptions)
-**Status: ~90% complete**
+## Critical Gaps (current)
 
-**What works:**
-- ✅ Multiple layers per calendar
-- ✅ Independent layer management
-- ✅ Layer visibility toggles
-- ✅ Color customization per layer
-- ✅ Stacked entries (multiple items on the same date within a layer) persist and are exercised in calendar service tests
-
-**What's missing:**
-- ❌ **Reference layer tracking** - No way to compare progress layers to the reference layer
-- ❌ **Delta calculation** - No "Item 11 vs Reference Item 52 (-41)" functionality
-
-## ❌ Not Implemented
-
-### 6. Catch-up Planner: rules, forecast, apply
-**Status: 0% complete**
-
-**Missing:**
-- ❌ UI for defining catch-up rules (e.g., "Tue/Thu = 2 days/day")
-- ❌ Forecast calculation engine
-- ❌ Preview/apply workflow
-- ❌ API endpoints: `POST /api/calendars/:id/forecast` and `POST /api/calendars/:id/apply-catchup`
-- ❌ Fractional day support (1.5 days)
-
-### 7. Blocked days marking and reflow
-**Status: 0% complete**
-
-**Missing:**
-- ❌ UI to mark dates as blocked/unavailable
-- ❌ Reflow logic when blocked days are marked
-- ❌ Distinction between general exceptions and other off-day reasons
-
-### 8. Timeline/Dashboard with reference delta and projections
-**Status: ~30% complete** ~~(CANCELLED - Direction change: As a general calendar, reference layer comparison doesn't align with the generic use case)~~
-
-**What works:**
-- ✅ Basic timeline with start date, projected end date, total lessons
-- ✅ Progress bar based on selected item
-- ✅ Upcoming items list
-
-**What's missing:**
-- ~~❌ **Reference comparison** - No delta calculation ("You are on Item 11; Reference is at Item 52 (-41)")~~ *Cancelled - not applicable to generic calendar*
-- ❌ **Current day detection** - No automatic "today" vs schedule comparison
-- ❌ **Forecast display** - No catch-up scenario projections
-- ❌ **Milestones** - No milestone tracking
-
-**Code locations:**
-- `src/features/calendar/components/CalendarTimeline.vue` - Basic stats exist but no reference comparison
-
-### 9. Fractional items via split (1 of 2, 2 of 2)
-**Status: ~60% complete**
-
-**What works:**
-- ✅ Backend `POST /api/calendars/:id/split` converts an event into N sequential parts, shifting downstream items while respecting weekends/exceptions.
-- ✅ Day detail drawer now exposes a “Split event” control (defaults to 2 parts, configurable up to 6).
-- ✅ Split metadata (`splitGroupId`, `splitIndex`, `splitTotal`) is persisted and surfaced in the UI (titles show “Part X/Y”).
-- ✅ Unit + Playwright smoke coverage for the split flow.
-
-**What's missing:**
-- ❌ No fancy animations (“shake and confetti“) yet—currently a utilitarian form.
-- ❌ No merge/un-split action; users must delete parts manually.
-- ❌ Split defaults to equal 1-day parts; no support for custom durations or arbitrary part labels.
-- ❌ Planning decisions: UX should confirm part counts up front, offer contextual helper text (“Will create 3 consecutive days”), and show stacked cards when parts land on the same date.
-- ❌ API polish: need an `unsplit` endpoint and conflict handling when the source event has already moved.
-
-**Design plan (in progress):**
-1. **UX adjustments**
-   - Day Detail Drawer: convert the “Split” CTA into a mini-wizard with part-count selector, optional labels (“Morning/Afternoon”), and success micro-animation (shake + confetti) using a lightweight CSS animation.
-   - Calendar views: when split parts sit on the same date, render a stacked badge showing `Part n/m` to avoid visual overlap.
-2. **API additions**
-   - Add `DELETE /api/calendars/:id/split/:groupId` (or `POST /split/merge`) to merge the parts back into a single event.
-   - Extend `splitScheduledItem` payload with an optional `labels[]` array and `customDurations[]` to support uneven splits (defaulting to uniform days when omitted).
-3. **Scheduling & validation**
-   - Ensure the scheduler re-validates chains after an unsplit so downstream shifts don’t duplicate gaps.
-   - Guard against splitting an event that already belongs to a split group unless the user merges first.
-4. **Testing roadmap**
-   - Add Vitest coverage for `unsplit`.
-   - Expand Playwright smoke test to split an event, verify stacked rendering, and merge back.
-
-### 10. ICS export (subscribe in Google/iCal)
-**Status: 0% complete**
-
-**Missing:**
-- ❌ ICS file generation
-- ❌ Export UI/endpoint
-- ❌ Calendar subscription support
-
-## Critical Gaps Analysis
-
-### 1. Exception management still only post-creation
-
-**Current State:**
-- Exception layers exist, the Setup Wizard seeds global/per-layer exceptions, and the dashboard Exceptions Manager handles CRUD post-creation.
-- No ICS import/bulk entry yet.
-
-**Impact:** Medium — day-to-day workflows are unblocked, but onboarding still feels incomplete.
-
-### 2. ~~No Reference Layer Tracking~~ (CANCELLED)
-
-**Current State:**
-- ~~Reference layer data is stored like any other progress layer.~~
-- ~~Dashboard lacks delta calculations, "today vs reference layer" messaging, and milestones.~~
-- ~~No composable/service to compare the current date to the reference layer's pacing.~~
-
-**Impact:** ~~High — differentiating reference vs progress layers is central to the product promise and is part of the MVP milestone.~~ **CANCELLED** - As we generalize the app for any calendar use case, reference layer comparison becomes less relevant. The app now focuses on generic chainable calendars rather than homeschool-specific pacing comparisons.
-
-### 3. Missing API Endpoints
-
-**Spec suggests:**
-- `PATCH /api/calendars/:id/item/:sequenceIndex` - direct reassignment + audit trail
-- `PATCH /api/calendars/:id/exceptions` - exception CRUD + reflow
-- `POST /api/calendars/:id/forecast` - forecasting without commit
-- `POST /api/calendars/:id/apply-catchup` - apply chosen rules
-
-**Current:** Server exposes basic CRUD + shift operations only; all advanced flows still require manual DB edits.
-
-### 4. Catch-up Planner & Sick Days Unstarted
-
-- No UI, composables, or services exist for rule-based catch-up or sick-day marking.
-- Timeline has no entry points to drive these flows.
-- Forecasting math remains undefined/test-less.
+1. **Open demo UI bugs** — `+` no-op; exception-layer chaining (see above).
+2. **Ops durability** — Atlas + Git-linked Vercel + reclaim platform subdomain.
+3. **Auth** — required before personal calendars / non-demo tenants.
+4. **Catch-up / ICS / bulk exception import** — still the long-tail MVP items.
 
 ## Recommended Next Steps
 
-### Priority 1: Exception Management & Exclusion Flows (Critical)
+### Priority 0: Fix Collin’s demo bugs
+1. Wire or correctly hide the `+` / add control under demo guards so it is not a dead click.
+2. Ensure exception-layer moves do **not** invoke chain reflow (only linked standard layers).
 
-1. **Collect exceptions during setup + edit time**
-- Extend `SetupWizard` with an inline exceptions list (single dates + ranges, manual entry for now).
-- Add an `ExceptionManager` component on the dashboard so admins can insert/remove exclusions later.
-2. **Persist exceptions through the API**
-- Add `PATCH /api/calendars/:id/exceptions` for CRUD + automatic reflow.
-- Store exceptions either as dedicated subdocuments or reuse the existing `exceptions` layer (`kind: 'exception'`).
-3. **Trigger reflow + notify UI**
-- Reuse the existing `generateValidSchoolDates()` helper after any exception edit.
-- Nice-to-have: surface a toast/hint when a drag/drop hits an exception (“Skipped Oct 12 – Fall Break”) so users understand why the move jumped an extra day.
+### Priority 1: Demo ops hardening
+1. Point `MONGODB_URI` at Atlas (replace memory).
+2. Link GitHub repo on the **existing** Vercel `flex-calendar` project for push-to-deploy.
+3. Reclaim or stop advertising `flex-calendar.vercel.app` until it serves this app.
 
-**Files:** `SetupWizard.vue`, `CalendarDashboard.vue` (new subcomponent), `src/server/routes/calendars.ts`, `calendarService.ts`, `calendarModel.ts`, `dateUtils.ts`.
-
-### ~~Priority 2: Reference Layer Tracking & Timeline (High)~~ (CANCELLED)
-
-~~1. **Comparison logic**
-   - Add a composable/service (`useReferenceLayerComparison` or Pinia module) that maps "today" to current reference + progress layer indexes.
-   - Persist metadata (e.g., `referenceCalendarId`) if needed for clarity.
-2. **Timeline/Dashboard UI**
-   - Surface "You are on Item X / Reference Item Y (ΔZ)" with status chips.
-   - Highlight projected end date and parity date (placeholder calculations until catch-up planner ships).
-
-**Files:** `CalendarTimeline.vue`, `CalendarDashboard.vue`, new composable in `src/features/calendar/composables/`.~~
-
-**CANCELLED** - Direction change: As we generalize the app for any calendar use case, reference layer comparison becomes less relevant. Focus shifted to generic chainable calendar features.
-
-### Priority 3: Setup Wizard Quality + Regeneration (High)
-
-1. **Exception inputs** – extend to bulk import (ICS, CSV) and better validation/tooltips.
-2. **Regenerate labels/dates** when templates or weekdays change, ensuring label consistency post-edit.
-
-**Files:** `SetupWizard.vue`, `calendarService.ts`, supporting tests.
-
-### Priority 4: Catch-up Planner (Medium)
-
-- Same scope as before: UI rule builder, forecast preview/apply endpoints, and shared forecasting math (likely `catchUpService.ts` + Playwright/Vitest coverage).
-
-### Priority 5: Sick Days (Medium)
-
-- Introduce a `sickDays` collection or reuse `holidays` with metadata, add marking UI, and reuse reflow helpers.
-
-### Priority 6: ICS Export (Low - Future)
-
-- Keep parked for v1.2; no change.
+### Priority 2: Productization
+- Real auth + per-user calendars when demo → product.
+- Setup wizard bulk exception import; date-picker edit path.
+- Catch-up planner only after the Plan → Adjust loop feels solid for signed-in users.
 
 ## Testing Status
 
-**Current test coverage:**
-- ✅ Basic calendar service tests exist
-- ✅ Component tests for SetupWizard
-- ✅ Component tests for CalendarTimeline, MonthCalendar
-- ✅ **New** composable tests for `useScheduleAdjuster` cover weekend/exception skipping
+**Present:**
+- Calendar service / composable / component tests (including schedule adjuster weekend/exception skip)
+- Demo seed + write-guard unit/route tests
+- Landing / DemoGuideBanner / pickPortfolioSample tests
+- CI runs lint, type-check, unit + server tests, build
 
-**Missing tests:**
-- ❌ Server-side reflow regression tests (date collisions, multi-layer scenarios)
-- ❌ Exception exclusion logic end-to-end (blocked by missing UI/API)
-- ❌ Reference layer comparison calculations
-- ❌ Catch-up forecast engine
-- ❌ E2E tests for critical flows
+**Gaps:**
+- Targeted regression for “exception layer must not chain”
+- Broader e2e in CI (Playwright CT exists locally; not the primary CI gate)
+- Catch-up / ICS / auth suites (features absent)
 
 ## Architecture Notes
 
 ### Strengths
-- Clean separation of concerns (UI, store, API, services)
-- Type-safe throughout (TypeScript + Zod)
-- Good component structure
-- Flexible layer system
+- Clear FE feature folder + Fastify services
+- Type-safe TS + Zod
+- DEMO_MODE policy centralized (`writeGuardPolicy` + plugin)
+- Vercel SPA + `api/gateway.ts` keeps same-origin `/api` simple for the demo
 
-### Areas for Improvement
-- Reflow logic needs to be centralized (currently duplicated)
-- Exception concept needs to be first-class (Exception layers + UI)
-- Reference layer needs dedicated abstraction
-- Date utilities need to be more comprehensive
+### Watch-outs
+- Reflow helpers still need care so **exception kind** never participates in chain moves
+- Serverless + in-memory Mongo is fine for ASAP demo, not for durable multi-visitor state
+- Do not create a second Vercel project named `flex-calendar`
 
 ## Conclusion
 
-The codebase now satisfies the spec-level chaining behavior but remains blocked on data/UX work that surfaces that capability. The most urgent issues are:
+As of **2026-12-07** on `main` (through PR **#11**), Flex Calendar has a **shipped portfolio demo**: seeded sample, write-guarded public API, Vercel SPA + gateway, and a landing → View a demo path. Remaining work is (1) Collin’s two UI bugs, (2) deferred hosting/auth durability, and (3) the long-standing non-demo MVP items (catch-up, ICS, etc.).
 
-1. **Exception management + data entry** — Without it, smart reflow cannot exercise weekend/exception skipping in real scenarios.
-2. **Reference layer tracking & dashboard deltas** — Users still lack visibility into where they stand.
-3. **Setup wizard + Timeline polish** — Need better regeneration tooling and entry points before investing in catch-up or exports.
-
-**Recommendation:** Tackle exception CRUD + reference comparisons immediately, then iterate on catch-up planner and sick days once the MVP loop (Plan → Adjust → Compare) feels solid.
-
-
-
+**Recommendation:** Keep this file as the source of truth for “what’s on main”; fix the exception-layer chaining and `+` control next; then harden Atlas + Git-linked deploy before expanding product scope.
