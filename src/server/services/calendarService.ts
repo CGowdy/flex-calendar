@@ -1203,12 +1203,27 @@ export async function shiftScheduledItems(
         (b.sequenceIndex ?? b.groupingSequence)
     )
   const overlapsEarlier = precedingItems.some((item: ScheduledItemSubdocument) => {
-    const startKey = normalizeDate(new Date(item.date))
     const duration = Math.max(1, item.durationDays ?? 1)
-    if (duration <= 1) return startKey === targetDateKey
-    const start = new Date(item.date)
-    for (let offset = 0; offset < duration; offset++) {
-      if (normalizeDate(addDays(start, offset)) === targetDateKey) return true
+    const itemLayer = layerByKey.get(item.layerKey)
+    const blocked =
+      includeExceptions && itemLayer
+        ? getBlockedDatesForLayer(
+            itemLayer.key,
+            exceptionLookup,
+            itemLayer.respectsGlobalExceptions !== false
+          )
+        : includeExceptions
+          ? exceptionLookup.global
+          : undefined
+    let remaining = duration
+    let cursor = new Date(item.date)
+    let guard = 0
+    while (remaining > 0 && guard < 2000) {
+      guard += 1
+      cursor = nextSchoolDate(cursor, calendar.includeWeekends, blocked)
+      if (normalizeDate(cursor) === targetDateKey) return true
+      remaining -= 1
+      cursor = addDays(cursor, 1)
     }
     return false
   })

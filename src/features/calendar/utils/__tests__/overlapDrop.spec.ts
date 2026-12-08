@@ -125,4 +125,42 @@ describe('needsLinkedOverlapChooser', () => {
       )
     ).toBe(true)
   })
+
+  it('treats Friday+duration across a weekend as occupying Monday when weekends are excluded', () => {
+    const multiDay: Calendar = {
+      ...calendar,
+      includeWeekends: false,
+      scheduledItems: [
+        {
+          id: 'p1',
+          date: '2026-03-06T00:00:00.000Z', // Friday
+          layerKey: 'plan',
+          sequenceIndex: 1,
+          title: 'Day 1',
+          durationDays: 2,
+        },
+        {
+          id: 'p3',
+          date: '2026-03-10T00:00:00.000Z',
+          layerKey: 'plan',
+          sequenceIndex: 3,
+          title: 'Day 3',
+        },
+      ],
+    }
+    expect(
+      needsLinkedOverlapChooser(
+        multiDay,
+        'p3',
+        new Date('2026-03-09T00:00:00.000Z') // Monday continuation
+      )
+    ).toBe(true)
+    expect(
+      needsLinkedOverlapChooser(
+        multiDay,
+        'p3',
+        new Date('2026-03-07T00:00:00.000Z') // Saturday gap — not an occupied paint day
+      )
+    ).toBe(false)
+  })
 })

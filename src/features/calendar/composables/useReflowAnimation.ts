@@ -32,6 +32,10 @@ export function useReflowAnimation(options?: {
 
     const generation = ++playGeneration
     scope.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+      // Clear any in-flight transform so a second play cannot leave a stuck offset.
+      el.style.transition = ''
+      el.style.transform = ''
+
       const id = el.dataset.scheduledItemId
       if (!id) return
       const first = from.get(id)

@@ -5,6 +5,7 @@ import type {
   ShiftScheduledItemsRequest,
 } from '../types/calendar'
 import { isExceptionLayer } from '../utils/isExceptionLayer'
+import { itemOccupiesDay } from '../utils/overlapDrop'
 import { buildExceptionLookup, type ExceptionLookup } from './useExceptionLookup'
 
 function addDays(date: Date, days: number): Date {
@@ -383,7 +384,6 @@ export function useScheduleAdjuster() {
     )
 
     const startingSequence = targetItem.sequenceIndex ?? 0
-    const targetDateKey = normalizeDate(newTargetDate)
     const precedingItems = workingCopy.scheduledItems
       .filter(
         (item) =>
@@ -391,17 +391,9 @@ export function useScheduleAdjuster() {
           (item.sequenceIndex ?? 0) < startingSequence
       )
       .sort((a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
-    const overlapsEarlier = precedingItems.some((item) => {
-      const startKey = normalizeDate(new Date(item.date))
-      const duration = Math.max(1, item.durationDays ?? 1)
-      if (duration <= 1) return startKey === targetDateKey
-      // WHY: multi-day items occupy continuation days on the grid too.
-      const start = new Date(item.date)
-      for (let offset = 0; offset < duration; offset++) {
-        if (normalizeDate(addDays(start, offset)) === targetDateKey) return true
-      }
-      return false
-    })
+    const overlapsEarlier = precedingItems.some((item) =>
+      itemOccupiesDay(workingCopy, item, newTargetDate)
+    )
     // WHY: omit flag = legacy overlap without renumber; promote only on explicit choice.
     const overlapResolution = payload.overlapResolution
     const shouldPromoteHead =
