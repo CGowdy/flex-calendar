@@ -158,6 +158,88 @@ function layerAllowsChain(layer: CalendarLayer | undefined): boolean {
   return layer.chainBehavior === 'linked'
 }
 
+/**
+ * Mirrors the server: after an exception lands on a new date, push items it now blocks
+ * to the next available day. Linked layers chain-reflow followers (gaps measured before
+ * the move); independent layers move only the bumped items. Returns new scheduled items.
+ */
+function displaceItemsBlockedByException(
+  calendar: Calendar,
+  exception: ScheduledItem,
+  lookupBeforeMove: ExceptionLookup
+): ScheduledItem[] {
+  const exceptionDateKey = normalizeDate(new Date(exception.date))
+  const lookupAfterMove = buildExceptionLookup(calendar)
+  const targets =
+    exception.targetLayerKeys && exception.targetLayerKeys.length > 0
+      ? new Set(exception.targetLayerKeys)
+      : null
+  const nextDates = new Map<string, Date>()
+
+  for (const layer of calendar.layers) {
+    if (layer.kind === 'exception') continue
+    const respectsGlobal = layer.respectsGlobalExceptions !== false
+    const appliesToLayer = targets ? targets.has(layer.key) : respectsGlobal
+    if (!appliesToLayer) continue
+
+    const blockedAfter = getBlockedDatesForLayer(layer.key, lookupAfterMove, respectsGlobal)
+    const layerItems = calendar.scheduledItems
+      .filter((item) => item.layerKey === layer.key)
+      .sort((a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
+    const startIdx = layerItems.findIndex(
+      (item) => normalizeDate(new Date(item.date)) === exceptionDateKey
+    )
+    if (startIdx === -1) continue
+
+    if (!layerAllowsChain(layer)) {
+      for (const item of layerItems) {
+        if (normalizeDate(new Date(item.date)) !== exceptionDateKey) continue
+        nextDates.set(
+          item.id,
+          nextSchoolDate(new Date(item.date), calendar.includeWeekends, blockedAfter)
+        )
+      }
+      continue
+    }
+
+    const blockedBefore = getBlockedDatesForLayer(layer.key, lookupBeforeMove, respectsGlobal)
+    const chain = layerItems.slice(startIdx)
+    const gapSpans: number[] = []
+    for (let i = 0; i < chain.length - 1; i++) {
+      // WHY: a 0 span keeps stacked same-day items together after the bump.
+      gapSpans.push(
+        countValidDaySpan(
+          new Date(chain[i]!.date),
+          new Date(chain[i + 1]!.date),
+          calendar.includeWeekends,
+          blockedBefore
+        )
+      )
+    }
+
+    let previousDate = nextSchoolDate(
+      new Date(chain[0]!.date),
+      calendar.includeWeekends,
+      blockedAfter
+    )
+    nextDates.set(chain[0]!.id, previousDate)
+    for (let i = 1; i < chain.length; i++) {
+      previousDate = addValidSchoolDays(
+        previousDate,
+        gapSpans[i - 1] ?? 0,
+        calendar.includeWeekends,
+        blockedAfter
+      )
+      nextDates.set(chain[i]!.id, previousDate)
+    }
+  }
+
+  return calendar.scheduledItems.map((item) => {
+    const nextDate = nextDates.get(item.id)
+    return nextDate ? { ...item, date: nextDate.toISOString() } : item
+  })
+}
+
 export function useScheduleAdjuster() {
   function shiftScheduledItemsLocally(
     calendar: Calendar,
@@ -211,12 +293,19 @@ export function useScheduleAdjuster() {
 
     // Independent / exception layers move only the dragged item (no follower reflow).
     if (!layerAllowsChain(targetLayer)) {
+      const movedTarget = { ...targetItem, date: newTargetDate.toISOString() }
       const updatedItems = workingCopy.scheduledItems.map((item) =>
-        item.id === targetItem.id
-          ? { ...item, date: newTargetDate.toISOString() }
-          : item
+        item.id === targetItem.id ? movedTarget : item
       )
-      return { ...workingCopy, scheduledItems: updatedItems }
+      const moved = { ...workingCopy, scheduledItems: updatedItems }
+      if (targetIsExceptionLayer && workingCopy.includeExceptions) {
+        moved.scheduledItems = displaceItemsBlockedByException(
+          moved,
+          movedTarget,
+          exceptionLookup
+        )
+      }
+      return moved
     }
 
     const chainingLayerKeys = new Set(
