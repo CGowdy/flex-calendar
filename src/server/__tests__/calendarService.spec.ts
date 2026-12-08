@@ -429,6 +429,51 @@ describe('calendarService.shiftScheduledItems exception independence', () => {
     const layer = calendar.layers.find((entry) => entry.key === 'exceptions')
     expect(layer?.chainBehavior).toBe('independent')
   })
+
+  it('does not reflow followers when shifting an independent standard layer', async () => {
+    const calendar = await createCalendar({
+      name: 'Independent Standard Shift',
+      startDate: new Date('2026-03-02').toISOString(),
+      includeWeekends: false,
+      includeExceptions: false,
+      layers: [
+        {
+          key: 'notes',
+          name: 'Loose Notes',
+          chainBehavior: 'independent',
+          kind: 'standard',
+          templateConfig: { mode: 'generated', itemCount: 3, titlePattern: 'Note {n}' },
+        },
+      ],
+    })
+
+    const first = calendar.scheduledItems.find(
+      (item) => item.layerKey === 'notes' && item.sequenceIndex === 1
+    )!
+    const secondBefore = calendar.scheduledItems.find(
+      (item) => item.layerKey === 'notes' && item.sequenceIndex === 2
+    )!
+    const thirdBefore = calendar.scheduledItems.find(
+      (item) => item.layerKey === 'notes' && item.sequenceIndex === 3
+    )!
+
+    await shiftScheduledItems(calendar.id, {
+      scheduledItemId: first.id,
+      shiftByDays: 2,
+      layerKeys: ['notes'],
+    })
+
+    const refreshed = await getCalendarById(calendar.id)
+    expect(refreshed).not.toBeNull()
+
+    const moved = refreshed!.scheduledItems.find((item) => item.id === first.id)!
+    const second = refreshed!.scheduledItems.find((item) => item.id === secondBefore.id)!
+    const third = refreshed!.scheduledItems.find((item) => item.id === thirdBefore.id)!
+
+    expect(new Date(moved.date).getTime()).toBeGreaterThan(new Date(first.date).getTime())
+    expect(new Date(second.date).toISOString()).toBe(new Date(secondBefore.date).toISOString())
+    expect(new Date(third.date).toISOString()).toBe(new Date(thirdBefore.date).toISOString())
+  })
 })
 
 describe('calendarService.updateCalendar', () => {

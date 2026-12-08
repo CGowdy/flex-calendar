@@ -68,8 +68,8 @@ async function createScheduledItem(page: Page, calendarId: string, data: {
 }
 
 test('smoke: create calendar, add exception, verify reflow', async ({ page }) => {
-  // Step 1: Navigate to app
-  await page.goto('/')
+  // Step 1: Navigate to app shell (`/` is marketing landing)
+  await page.goto('/app')
   await expect(page.getByRole('heading', { name: /Flex Calendar/i })).toBeVisible()
 
   // Step 2: Create a calendar via API
@@ -136,7 +136,7 @@ test('smoke: create calendar, add exception, verify reflow', async ({ page }) =>
 })
 
 test('smoke: calendar creation and basic UI interaction', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app')
 
   // Verify initial state
   await expect(page.getByRole('heading', { name: /Flex Calendar/i })).toBeVisible()
@@ -155,7 +155,7 @@ test('smoke: calendar creation and basic UI interaction', async ({ page }) => {
 })
 
 test('smoke: add event via quick button', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app')
   await expect(page.getByRole('heading', { name: /Flex Calendar/i })).toBeVisible()
 
   await createCalendar(page, 'Add Event Calendar')
@@ -180,7 +180,7 @@ test('smoke: add event via quick button', async ({ page }) => {
 })
 
 test('smoke: multi-day event spans across week boundary', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app')
   await expect(page.getByRole('heading', { name: /Flex Calendar/i })).toBeVisible()
 
   const calendar = await createCalendar(page, 'Multi Span Calendar')

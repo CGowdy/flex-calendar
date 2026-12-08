@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const updateLayerChainBehavior = vi.fn()
 const persistLayerChainBehavior = vi.fn().mockResolvedValue(undefined)
+const updateLayerColor = vi.fn()
+const schedulePersistLayerColor = vi.fn()
+const persistLayerColor = vi.fn()
 
 vi.mock('primevue/popover', () => ({
   default: {
@@ -17,9 +20,9 @@ vi.mock('@stores/useCalendarStore', () => ({
     visibleLayerKeys: ['plan', 'exceptions'],
     isLoading: false,
     setLayerVisibility: vi.fn(),
-    updateLayerColor: vi.fn(),
-    schedulePersistLayerColor: vi.fn(),
-    persistLayerColor: vi.fn(),
+    updateLayerColor,
+    schedulePersistLayerColor,
+    persistLayerColor,
     updateLayerChainBehavior,
     persistLayerChainBehavior,
     createLayerForActiveCalendar: vi.fn(),
@@ -66,6 +69,9 @@ afterEach(() => {
 beforeEach(() => {
   updateLayerChainBehavior.mockClear()
   persistLayerChainBehavior.mockClear()
+  updateLayerColor.mockClear()
+  schedulePersistLayerColor.mockClear()
+  persistLayerColor.mockClear()
 })
 
 describe('CalendarTimeline layer settings', () => {
@@ -112,5 +118,27 @@ describe('CalendarTimeline layer settings', () => {
     await user.selectOptions(planSelect, 'independent')
     expect(updateLayerChainBehavior).toHaveBeenCalledWith('plan', 'independent')
     expect(persistLayerChainBehavior).toHaveBeenCalledWith('plan', 'independent')
+  })
+
+  it('updates color locally and schedules persist', async () => {
+    const user = userEvent.setup()
+    render(CalendarTimeline, {
+      props: {
+        calendar,
+        selectedDayId: null,
+        viewDate: new Date('2026-03-02T00:00:00.000Z'),
+      },
+    })
+
+    const colorInput = screen.getByLabelText(/color for work plan/i) as HTMLInputElement
+    await user.click(colorInput)
+    // jsdom does not emit reliable color-picker typing; fire the native input event.
+    colorInput.value = '#ef4444'
+    colorInput.dispatchEvent(new Event('input', { bubbles: true }))
+    colorInput.dispatchEvent(new Event('change', { bubbles: true }))
+
+    expect(updateLayerColor).toHaveBeenCalledWith('plan', '#ef4444')
+    expect(schedulePersistLayerColor).toHaveBeenCalled()
+    expect(persistLayerColor).toHaveBeenCalledWith('plan', '#ef4444')
   })
 })

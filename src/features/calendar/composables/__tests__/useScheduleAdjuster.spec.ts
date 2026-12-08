@@ -410,5 +410,192 @@ describe('useScheduleAdjuster', () => {
         .slice(0, 10)
     ).toBe('2026-03-16')
   })
+
+  it('does not reflow followers on an independent standard layer', () => {
+    const adjuster = useScheduleAdjuster()
+    const calendar: Calendar = {
+      id: 'cal-independent',
+      name: 'Independent Layer',
+      startDate: toUtcIso('2026-03-02'),
+      includeWeekends: false,
+      includeExceptions: false,
+      layers: [
+        {
+          key: 'notes',
+          name: 'Loose Notes',
+          color: '#64748b',
+          description: '',
+          chainBehavior: 'independent',
+          kind: 'standard',
+        },
+      ],
+      scheduledItems: [
+        {
+          id: 'n1',
+          date: toUtcIso('2026-03-02'),
+          layerKey: 'notes',
+          sequenceIndex: 1,
+          title: 'Note 1',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'n2',
+          date: toUtcIso('2026-03-03'),
+          layerKey: 'notes',
+          sequenceIndex: 2,
+          title: 'Note 2',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'n3',
+          date: toUtcIso('2026-03-04'),
+          layerKey: 'notes',
+          sequenceIndex: 3,
+          title: 'Note 3',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+      ],
+    }
+
+    const shifted = adjuster.shiftScheduledItemsLocally(calendar, {
+      scheduledItemId: 'n1',
+      shiftByDays: 2,
+      layerKeys: ['notes'],
+    })
+
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'n1')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-04')
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'n2')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-03')
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'n3')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-04')
+  })
+
+  it('skips weekends when a linked chain advances past Friday', () => {
+    const adjuster = useScheduleAdjuster()
+    const calendar: Calendar = {
+      id: 'cal-weekend',
+      name: 'Weekend Skip',
+      startDate: toUtcIso('2026-03-02'),
+      includeWeekends: false,
+      includeExceptions: false,
+      layers: [
+        {
+          key: 'plan',
+          name: 'Work Plan',
+          color: '#2563eb',
+          description: '',
+          chainBehavior: 'linked',
+          kind: 'standard',
+        },
+      ],
+      scheduledItems: [
+        {
+          id: 'd1',
+          date: toUtcIso('2026-03-06'), // Friday
+          layerKey: 'plan',
+          sequenceIndex: 1,
+          title: 'Day 1',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'd2',
+          date: toUtcIso('2026-03-09'), // Monday
+          layerKey: 'plan',
+          sequenceIndex: 2,
+          title: 'Day 2',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+      ],
+    }
+
+    const shifted = adjuster.shiftScheduledItemsLocally(calendar, {
+      scheduledItemId: 'd1',
+      shiftByDays: 1,
+      layerKeys: ['plan'],
+    })
+
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'd1')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-09')
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'd2')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-10')
+  })
+
+  it('places an exception on the exact shifted date without school-day snapping', () => {
+    const adjuster = useScheduleAdjuster()
+    const calendar: Calendar = {
+      id: 'cal-exception-weekend',
+      name: 'Exception Weekend',
+      startDate: toUtcIso('2026-03-02'),
+      includeWeekends: false,
+      includeExceptions: true,
+      layers: [
+        {
+          key: 'exceptions',
+          name: 'Exceptions',
+          color: '#ca8a04',
+          description: '',
+          chainBehavior: 'independent',
+          kind: 'exception',
+        },
+      ],
+      scheduledItems: [
+        {
+          id: 'ex-fri',
+          date: toUtcIso('2026-03-06'),
+          layerKey: 'exceptions',
+          sequenceIndex: 1,
+          title: 'Friday Holiday',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+      ],
+    }
+
+    const shifted = adjuster.shiftScheduledItemsLocally(calendar, {
+      scheduledItemId: 'ex-fri',
+      shiftByDays: 1,
+      layerKeys: ['exceptions'],
+    })
+
+    // Saturday — exception layers use the raw date, not next school day.
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'ex-fri')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-07')
+  })
 })
 
