@@ -18,8 +18,9 @@ describe('DemoGuideBanner', () => {
     expect(screen.getByLabelText(/demo guide/i)).toBeTruthy()
     expect(screen.getByText(/drag a day item/i)).toBeTruthy()
     expect(screen.getByText(/adding events is disabled/i)).toBeTruthy()
-    expect(screen.getByText(/exception days move on their own/i)).toBeTruthy()
-    expect(screen.getByText(/layer chain and color live in the layers panel/i)).toBeTruthy()
+    expect(screen.getByText(/drop an exception on a day to bump it/i)).toBeTruthy()
+    expect(screen.getByText(/up to 3 layers/i)).toBeTruthy()
+    expect(screen.getByText(/changes stay in this browser/i)).toBeTruthy()
     expect(screen.queryByText(/manage exceptions/i)).toBeNull()
 
     await user.click(screen.getByRole('button', { name: /reset demo/i }))
