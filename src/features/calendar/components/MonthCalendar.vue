@@ -16,13 +16,19 @@ import {
 import { buildExceptionLookup } from '@/features/calendar/composables/useExceptionLookup'
 import { useDragAndDrop } from '@/features/calendar/composables/useDragAndDrop'
 
-const props = defineProps<{
-  calendar: Calendar
-  selectedDayId: string | null
-  viewDate?: Date
-  visibleLayerKeys?: string[]
-  ghostStyle?: 'connected' | 'dashed'
-}>()
+const props = withDefaults(
+  defineProps<{
+    calendar: Calendar
+    selectedDayId: string | null
+    viewDate?: Date
+    visibleLayerKeys?: string[]
+    ghostStyle?: 'connected' | 'dashed'
+    canAddEvent?: boolean
+  }>(),
+  {
+    canAddEvent: true,
+  }
+)
 
 const ghostStyle = computed(() => props.ghostStyle ?? 'connected')
 const CELL_GAP_PX = 11
@@ -452,6 +458,7 @@ function handleBadgeLeave(eventId: string) {
           :cell-gap-px="CELL_GAP_PX"
           :cell-padding-px="DAY_PADDING_PX"
           :get-layer-color="getLayerColor"
+          :can-add-event="canAddEvent"
           @select-day="(dayId) => emit('select-day', dayId)"
           @add-event="(payload) => emit('add-event', payload)"
           @dragstart="(payload) => handleDragStart(payload.item, payload.segmentId, payload.segmentOffset, payload.ev)"

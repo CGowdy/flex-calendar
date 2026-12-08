@@ -17,13 +17,19 @@ import {
 } from '@/features/calendar/composables/useDateUtils'
 import { buildExceptionLookup } from '@/features/calendar/composables/useExceptionLookup'
 
-const props = defineProps<{
-  calendar: Calendar
-  selectedDayId: string | null
-  visibleLayerKeys?: string[]
-  viewDate?: Date
-  ghostStyle?: 'connected' | 'dashed'
-}>()
+const props = withDefaults(
+  defineProps<{
+    calendar: Calendar
+    selectedDayId: string | null
+    visibleLayerKeys?: string[]
+    viewDate?: Date
+    ghostStyle?: 'connected' | 'dashed'
+    canAddEvent?: boolean
+  }>(),
+  {
+    canAddEvent: true,
+  }
+)
 
 const ghostStyle = computed(() => props.ghostStyle ?? 'connected')
 const CELL_GAP_PX = 8.6
@@ -399,6 +405,7 @@ const headerLabel = computed(() => {
         :cell-gap-px="CELL_GAP_PX"
         :cell-padding-px="DAY_PADDING_PX"
         :get-layer-color="getLayerColor"
+        :can-add-event="canAddEvent"
         class="min-h-[140px]"
         @select-day="(dayId) => emit('select-day', dayId)"
         @add-event="(payload) => emit('add-event', payload)"

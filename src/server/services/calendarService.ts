@@ -159,10 +159,20 @@ function resolveChainBehavior(
   autoShift?: boolean,
   kind: 'standard' | 'exception' = 'standard'
 ): boolean {
+  // WHY: Exception layers are date blockers, never a chaining calendar.
+  if (kind === 'exception') return false
   if (chainBehavior === 'linked') return true
   if (chainBehavior === 'independent') return false
   if (typeof autoShift === 'boolean') return autoShift
-  return kind === 'exception' ? false : true
+  return true
+}
+
+function layerAllowsChain(
+  layer: CalendarLayerSubdocument | CalendarLayer | undefined
+): boolean {
+  if (!layer) return false
+  if (layer.kind === 'exception') return false
+  return Boolean(layer.autoShift)
 }
 
 type NormalizedLayer = {
@@ -1030,21 +1040,33 @@ export async function shiftScheduledItems(
   // Validate and adjust target date to next valid school date if needed
   // This ensures the target day doesn't land on a weekend/holiday (unless weekends are included)
   const targetLayer = layerByKey.get(targetItem.layerKey)
+  const targetIsExceptionLayer = targetLayer?.kind === 'exception'
   const targetBlockedDates =
-    includeExceptions && targetLayer
+    !targetIsExceptionLayer && includeExceptions && targetLayer
       ? getBlockedDatesForLayer(
           targetItem.layerKey,
           exceptionLookup,
           targetLayer.respectsGlobalExceptions !== false
         )
-      : includeExceptions
+      : !targetIsExceptionLayer && includeExceptions
         ? exceptionLookup.global
         : undefined
 
-  const newTargetDate = nextSchoolDate(
-    rawNewDate,
-    calendar.includeWeekends,
-    targetBlockedDates
+  // WHY: Exception dates are absolute blockers — place them on the exact day requested.
+  const newTargetDate = targetIsExceptionLayer
+    ? rawNewDate
+    : nextSchoolDate(rawNewDate, calendar.includeWeekends, targetBlockedDates)
+
+  // Independent / exception layers move only the dragged item (no follower reflow).
+  if (!layerAllowsChain(targetLayer)) {
+    targetItem.date = newTargetDate
+    calendar.markModified('scheduledItems')
+    await calendar.save()
+    return toCalendarDTO(calendar)
+  }
+
+  const chainingLayerKeys = layerKeys.filter((key) =>
+    layerAllowsChain(layerByKey.get(key))
   )
 
   // Find the starting sequence for reflow
@@ -1055,7 +1077,7 @@ export async function shiftScheduledItems(
   const itemsToReflow = calendar.scheduledItems
     .filter(
       (item: ScheduledItemSubdocument) =>
-        layerKeys.includes(item.layerKey) &&
+        chainingLayerKeys.includes(item.layerKey) &&
         (item.sequenceIndex ?? item.groupingSequence) >= startingSequence
     )
     .sort(

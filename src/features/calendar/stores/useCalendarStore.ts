@@ -291,12 +291,19 @@ export const useCalendarStore = defineStore('calendar', () => {
       return null
     }
 
+    const targetItem = activeCalendar.value.scheduledItems.find(
+      (item) => item.id === payload.scheduledItemId
+    )
+    // WHY: Default to the target's own layer (matches server). Multi-layer shifts stay explicit.
+    const defaultLayerKeys = targetItem
+      ? [targetItem.layerKey]
+      : linkedLayerKeys.value
     const shiftOptions: ShiftScheduledItemsRequest = {
       ...payload,
       layerKeys:
         payload.layerKeys && payload.layerKeys.length > 0
           ? payload.layerKeys
-          : linkedLayerKeys.value,
+          : defaultLayerKeys,
     }
 
     const originalSnapshot = activeCalendar.value

@@ -152,6 +152,12 @@ function toEffectiveLayerKeys(
   return new Set()
 }
 
+function layerAllowsChain(layer: CalendarLayer | undefined): boolean {
+  if (!layer) return false
+  if (layer.kind === 'exception') return false
+  return layer.chainBehavior === 'linked'
+}
+
 export function useScheduleAdjuster() {
   function shiftScheduledItemsLocally(
     calendar: Calendar,
@@ -180,23 +186,43 @@ export function useScheduleAdjuster() {
     const exceptionLookup = buildExceptionLookup(workingCopy)
 
     const targetLayer = workingCopy.layers.find((l) => l.key === targetItem.layerKey)
+    const targetIsExceptionLayer = targetLayer?.kind === 'exception'
     const targetBlockedDates =
-      workingCopy.includeExceptions && targetLayer
+      !targetIsExceptionLayer && workingCopy.includeExceptions && targetLayer
         ? getBlockedDatesForLayer(
             targetItem.layerKey,
             exceptionLookup,
             targetLayer.respectsGlobalExceptions !== false
           )
-        : workingCopy.includeExceptions
+        : !targetIsExceptionLayer && workingCopy.includeExceptions
           ? exceptionLookup.global
           : undefined
 
     const rawNewDate = addDays(new Date(targetItem.date), payload.shiftByDays)
 
-    const newTargetDate = nextSchoolDate(
-      rawNewDate,
-      workingCopy.includeWeekends,
-      targetBlockedDates
+    // WHY: Exception dates are absolute blockers — place them on the exact day requested.
+    const newTargetDate = targetIsExceptionLayer
+      ? rawNewDate
+      : nextSchoolDate(
+          rawNewDate,
+          workingCopy.includeWeekends,
+          targetBlockedDates
+        )
+
+    // Independent / exception layers move only the dragged item (no follower reflow).
+    if (!layerAllowsChain(targetLayer)) {
+      const updatedItems = workingCopy.scheduledItems.map((item) =>
+        item.id === targetItem.id
+          ? { ...item, date: newTargetDate.toISOString() }
+          : item
+      )
+      return { ...workingCopy, scheduledItems: updatedItems }
+    }
+
+    const chainingLayerKeys = new Set(
+      [...effectiveLayerKeys].filter((key) =>
+        layerAllowsChain(workingCopy.layers.find((layer) => layer.key === key))
+      )
     )
 
     const startingSequence = targetItem.sequenceIndex ?? 0
@@ -204,7 +230,7 @@ export function useScheduleAdjuster() {
     const itemsToReflow = workingCopy.scheduledItems
       .filter(
         (item) =>
-          effectiveLayerKeys.has(item.layerKey) &&
+          chainingLayerKeys.has(item.layerKey) &&
           (item.sequenceIndex ?? 0) >= startingSequence
       )
       .sort(

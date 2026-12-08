@@ -12,11 +12,17 @@ import type {
   ScheduledItem,
 } from '@/features/calendar/types/calendar'
 
-const props = defineProps<{
-  calendar: Calendar
-  selectedDayId: string | null
-  viewDate: Date
-}>()
+const props = withDefaults(
+  defineProps<{
+    calendar: Calendar
+    selectedDayId: string | null
+    viewDate: Date
+    allowLayerCreate?: boolean
+  }>(),
+  {
+    allowLayerCreate: true,
+  }
+)
 const emit = defineEmits<{
   (e: 'update:viewDate', d: Date): void
   (e: 'jump', d: Date): void
@@ -42,7 +48,7 @@ watch(
 )
 
 function handleQuickAddToggle(event: Event) {
-  if (isCreatingLayer.value) {
+  if (!props.allowLayerCreate || isCreatingLayer.value) {
     return
   }
   if (quickAddOpen.value) {
@@ -159,7 +165,7 @@ function formatDate(date: Date | null): string {
     <section class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-base font-semibold text-slate-900 dark:text-white">Layers</h3>
-        <div class="relative">
+        <div v-if="allowLayerCreate" class="relative">
           <button
             type="button"
             class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800/70"
@@ -193,6 +199,13 @@ function formatDate(date: Date | null): string {
             </div>
           </Popover>
         </div>
+        <p
+          v-else
+          class="text-xs text-slate-500 dark:text-slate-400"
+          title="Layer create is disabled in the public demo"
+        >
+          Demo: layers locked
+        </p>
       </div>
       <ul class="space-y-2">
         <li
@@ -229,7 +242,7 @@ function formatDate(date: Date | null): string {
               </span>
             </div>
             <button
-              v-if="calendar.layers.length > 1"
+              v-if="allowLayerCreate && calendar.layers.length > 1"
               type="button"
               class="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 transition hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-700 dark:hover:text-red-400"
               :disabled="deletingLayerKey === layer.key || store.isLoading"

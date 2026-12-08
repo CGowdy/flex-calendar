@@ -324,5 +324,91 @@ describe('useScheduleAdjuster', () => {
     // When Day 74 moves to 12th, Day 75 maintains the same gap pattern, staying on 16th
     expect(new Date(day75.date).toISOString().slice(0, 10)).toBe('2025-12-16')
   })
+
+  it('moves an exception independently without reflowing later exceptions', () => {
+    const adjuster = useScheduleAdjuster()
+    const calendar: Calendar = {
+      id: 'cal-exception-move',
+      name: 'Exception Move',
+      startDate: toUtcIso('2026-03-02'),
+      includeWeekends: false,
+      includeExceptions: true,
+      layers: [
+        {
+          key: 'plan',
+          name: 'Work Plan',
+          color: '#2563eb',
+          description: '',
+          chainBehavior: 'linked',
+          kind: 'standard',
+        },
+        {
+          key: 'exceptions',
+          name: 'Exceptions',
+          color: '#ca8a04',
+          description: '',
+          chainBehavior: 'independent',
+          kind: 'exception',
+        },
+      ],
+      scheduledItems: [
+        {
+          id: 'ex-1',
+          date: toUtcIso('2026-03-06'),
+          layerKey: 'exceptions',
+          sequenceIndex: 1,
+          title: 'Team Holiday',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'ex-2',
+          date: toUtcIso('2026-03-11'),
+          layerKey: 'exceptions',
+          sequenceIndex: 2,
+          title: 'Office Closed',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'ex-3',
+          date: toUtcIso('2026-03-16'),
+          layerKey: 'exceptions',
+          sequenceIndex: 3,
+          title: 'Blackout Day',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+      ],
+    }
+
+    const shifted = adjuster.shiftScheduledItemsLocally(calendar, {
+      scheduledItemId: 'ex-1',
+      shiftByDays: 3,
+      layerKeys: ['exceptions'],
+    })
+
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'ex-1')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-09')
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'ex-2')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-11')
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'ex-3')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-16')
+  })
 })
 

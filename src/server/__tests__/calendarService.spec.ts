@@ -339,6 +339,98 @@ describe('calendarService.createCalendar', () => {
   })
 })
 
+describe('calendarService.shiftScheduledItems exception independence', () => {
+  it('moves an exception without shifting later exception items', async () => {
+    const calendar = await createCalendar({
+      name: 'Exception Independence',
+      startDate: new Date('2026-03-02').toISOString(),
+      includeWeekends: false,
+      includeExceptions: true,
+      layers: [
+        {
+          key: 'plan',
+          name: 'Work Plan',
+          chainBehavior: 'linked',
+          kind: 'standard',
+          templateConfig: { mode: 'generated', itemCount: 5, titlePattern: 'Day {n}' },
+        },
+        {
+          key: 'exceptions',
+          name: 'Exceptions',
+          kind: 'exception',
+          chainBehavior: 'independent',
+          templateConfig: { mode: 'manual' },
+        },
+      ],
+      initialExceptions: [
+        { date: '2026-03-06', title: 'Team Holiday' },
+        { date: '2026-03-11', title: 'Office Closed' },
+        { date: '2026-03-16', title: 'Blackout Day' },
+      ],
+    })
+
+    const exceptionsLayer = calendar.layers.find((layer) => layer.key === 'exceptions')
+    expect(exceptionsLayer?.kind).toBe('exception')
+    expect(exceptionsLayer?.chainBehavior).toBe('independent')
+
+    const first = calendar.scheduledItems.find(
+      (item) => item.layerKey === 'exceptions' && item.title === 'Team Holiday'
+    )!
+    const secondBefore = calendar.scheduledItems.find(
+      (item) => item.layerKey === 'exceptions' && item.title === 'Office Closed'
+    )!
+    const thirdBefore = calendar.scheduledItems.find(
+      (item) => item.layerKey === 'exceptions' && item.title === 'Blackout Day'
+    )!
+
+    await shiftScheduledItems(calendar.id, {
+      scheduledItemId: first.id,
+      shiftByDays: 3,
+      layerKeys: ['exceptions'],
+    })
+
+    const refreshed = await getCalendarById(calendar.id)
+    expect(refreshed).not.toBeNull()
+
+    const moved = refreshed!.scheduledItems.find((item) => item.id === first.id)!
+    const second = refreshed!.scheduledItems.find((item) => item.id === secondBefore.id)!
+    const third = refreshed!.scheduledItems.find((item) => item.id === thirdBefore.id)!
+
+    expect(new Date(moved.date).toISOString().slice(0, 10)).toBe('2026-03-09')
+    expect(new Date(second.date).toISOString().slice(0, 10)).toBe(
+      new Date(secondBefore.date).toISOString().slice(0, 10)
+    )
+    expect(new Date(third.date).toISOString().slice(0, 10)).toBe(
+      new Date(thirdBefore.date).toISOString().slice(0, 10)
+    )
+  })
+
+  it('forces exception layers to independent even if linked was requested', async () => {
+    const calendar = await createCalendar({
+      name: 'Forced Independent Exception',
+      startDate: new Date('2026-03-02').toISOString(),
+      includeWeekends: false,
+      includeExceptions: true,
+      layers: [
+        {
+          key: 'exceptions',
+          name: 'Exceptions',
+          kind: 'exception',
+          chainBehavior: 'linked',
+          templateConfig: { mode: 'manual' },
+        },
+      ],
+      initialExceptions: [
+        { date: '2026-03-06', title: 'A' },
+        { date: '2026-03-11', title: 'B' },
+      ],
+    })
+
+    const layer = calendar.layers.find((entry) => entry.key === 'exceptions')
+    expect(layer?.chainBehavior).toBe('independent')
+  })
+})
+
 describe('calendarService.updateCalendar', () => {
   it('adds a new layer when key is unknown', async () => {
     const calendar = await createCalendar({

@@ -31,7 +31,8 @@ function dismiss() {
       <p class="font-medium text-slate-900 dark:text-white">Demo guide</p>
       <p class="text-slate-600 dark:text-slate-300">
         Drag a Day item in month view to reflow the chain (weekends/exceptions are skipped).
-        Open Manage Exceptions to add a blackout, then
+        Exception days move on their own—followers do not shift. Adding events is disabled here;
+        use Manage Exceptions for blackouts, then
         <span v-if="canReset">Reset demo</span>
         <span v-else>refresh</span>
         to restore the sample.
