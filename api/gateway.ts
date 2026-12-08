@@ -1,17 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { URL } from 'node:url'
 
 import { buildServer } from '../src/server/app.js'
-import {
-  connectToDatabase,
-} from '../src/server/config/database.js'
+import { connectToDatabase } from '../src/server/config/database.js'
 import { env } from '../src/server/config/env.js'
 import { ensurePortfolioSample } from '../src/server/services/demoSeedService.js'
 
 /**
- * Vercel Node serverless entry for the Fastify API.
- * Required catch-all (`[...path]`) so multi-segment routes like `/api/demo/status`
- * are routed here — optional `[[...path]]` only matched a single segment on Vite.
- * Same-origin `/api/*` keeps the SPA free of CORS / VITE_API_URL for the demo host.
+ * Single Vercel Node entry for Fastify.
+ * Vite on Vercel does not reliably route multi-segment /api paths to catch-alls,
+ * so vercel.json rewrites /api/<path> to /api/gateway?__p=<path> and we restore
+ * req.url to /api/<path> before handing off to Fastify.
  */
 const app = buildServer()
 
@@ -34,10 +33,24 @@ async function ensureReady(): Promise<void> {
   await ready
 }
 
+function restoreApiUrl(req: IncomingMessage): void {
+  const raw = req.url || '/'
+  const parsed = new URL(raw, 'http://localhost')
+  const forwarded = parsed.searchParams.get('__p')
+  if (forwarded == null || forwarded === '') {
+    return
+  }
+
+  parsed.searchParams.delete('__p')
+  const search = parsed.searchParams.toString()
+  req.url = `/api/${forwarded.replace(/^\//, '')}${search ? `?${search}` : ''}`
+}
+
 export default async function handler(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
   await ensureReady()
+  restoreApiUrl(req)
   app.server.emit('request', req, res)
 }
