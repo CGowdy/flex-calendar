@@ -77,12 +77,18 @@ export const calendarIdParamsSchema = z.object({
 
 export type CalendarIdParams = z.infer<typeof calendarIdParamsSchema>
 
+export const overlapResolutionSchema = z.enum([
+  'new-chain-head',
+  'push-preceding',
+])
+
 export const shiftScheduledItemsSchema = z
   .object({
     scheduledItemId: z.string().min(1).optional(),
     dayId: z.string().min(1).optional(), // legacy compatibility
     shiftByDays: z.number().int(),
     layerKeys: z.array(z.string().min(1)).optional(),
+    overlapResolution: overlapResolutionSchema.optional(),
   })
   .refine(
     (value) => Boolean(value.scheduledItemId ?? value.dayId),

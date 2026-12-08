@@ -5,6 +5,7 @@ import type {
   ShiftScheduledItemsRequest,
 } from '../types/calendar'
 import { isExceptionLayer } from '../utils/isExceptionLayer'
+import { itemOccupiesDay } from '../utils/overlapDrop'
 import { buildExceptionLookup, type ExceptionLookup } from './useExceptionLookup'
 
 function addDays(date: Date, days: number): Date {
@@ -135,6 +136,71 @@ function nextSchoolDate(
   }
 
   return candidate
+}
+
+function previousSchoolDate(
+  currentDate: Date,
+  includeWeekends: boolean,
+  holidayDates?: Set<string>
+): Date {
+  let candidate = addDays(currentDate, -1)
+  let guard = 0
+  while (guard < 2000) {
+    if (!includeWeekends && isWeekend(candidate)) {
+      candidate = addDays(candidate, -1)
+      guard += 1
+      continue
+    }
+    if (holidayDates && holidayDates.has(normalizeDate(candidate))) {
+      candidate = addDays(candidate, -1)
+      guard += 1
+      continue
+    }
+    return candidate
+  }
+  return candidate
+}
+
+function subtractValidSchoolDays(
+  date: Date,
+  steps: number,
+  includeWeekends: boolean,
+  holidayDates?: Set<string>
+): Date {
+  if (steps <= 0) {
+    return new Date(date)
+  }
+
+  let result = new Date(date)
+  for (let i = 0; i < steps; i++) {
+    result = previousSchoolDate(result, includeWeekends, holidayDates)
+  }
+  return result
+}
+
+function promoteMovedItemToChainHead(
+  items: ScheduledItem[],
+  layerKey: string,
+  movedItemId: string
+): ScheduledItem[] {
+  const layerItems = items
+    .filter((item) => item.layerKey === layerKey)
+    .sort((a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
+  const moved = layerItems.find((item) => item.id === movedItemId)
+  if (!moved) return items
+
+  const others = layerItems.filter((item) => item.id !== movedItemId)
+  const reordered = [moved, ...others]
+  const sequenceById = new Map<string, number>()
+  reordered.forEach((item, index) => {
+    sequenceById.set(item.id, index + 1)
+  })
+
+  return items.map((item) => {
+    const nextSequence = sequenceById.get(item.id)
+    if (nextSequence === undefined) return item
+    return { ...item, sequenceIndex: nextSequence }
+  })
 }
 
 function toEffectiveLayerKeys(
@@ -318,37 +384,148 @@ export function useScheduleAdjuster() {
     )
 
     const startingSequence = targetItem.sequenceIndex ?? 0
+    const precedingItems = workingCopy.scheduledItems
+      .filter(
+        (item) =>
+          chainingLayerKeys.has(item.layerKey) &&
+          (item.sequenceIndex ?? 0) < startingSequence
+      )
+      .sort((a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
+    const overlapsEarlier = precedingItems.some((item) =>
+      itemOccupiesDay(workingCopy, item, newTargetDate)
+    )
+    // WHY: omit flag = legacy overlap without renumber; promote only on explicit choice.
+    const overlapResolution = payload.overlapResolution
+    const shouldPromoteHead =
+      overlapsEarlier && overlapResolution === 'new-chain-head'
 
-    const itemsToReflow = workingCopy.scheduledItems
+    const updatedItemsMap = new Map<string, ScheduledItem>()
+    for (const item of workingCopy.scheduledItems) {
+      updatedItemsMap.set(item.id, item)
+    }
+
+    // WHY: push preceding items back first so the drop day is free before suffix reflow.
+    if (overlapResolution === 'push-preceding' && precedingItems.length > 0) {
+      const precedingGaps: number[] = []
+      for (let i = 0; i < precedingItems.length - 1; i++) {
+        const current = new Date(precedingItems[i]!.date)
+        const next = new Date(precedingItems[i + 1]!.date)
+        const nextLayer = workingCopy.layers.find(
+          (layer) => layer.key === precedingItems[i + 1]!.layerKey
+        )
+        const blockedDatesForNext =
+          workingCopy.includeExceptions && nextLayer
+            ? getBlockedDatesForLayer(
+                nextLayer.key,
+                exceptionLookup,
+                nextLayer.respectsGlobalExceptions !== false
+              )
+            : workingCopy.includeExceptions
+              ? exceptionLookup.global
+              : undefined
+        const span = countValidDaySpan(
+          current,
+          next,
+          workingCopy.includeWeekends,
+          blockedDatesForNext
+        )
+        // Preserve 0 for same-day stacks; clamp only absurd values.
+        precedingGaps.push(span >= 0 && span < 1000 ? span : 1)
+      }
+
+      const lastPrecedingLayer = workingCopy.layers.find(
+        (layer) => layer.key === precedingItems[precedingItems.length - 1]!.layerKey
+      )
+      const lastBlocked =
+        workingCopy.includeExceptions && lastPrecedingLayer
+          ? getBlockedDatesForLayer(
+              lastPrecedingLayer.key,
+              exceptionLookup,
+              lastPrecedingLayer.respectsGlobalExceptions !== false
+            )
+          : workingCopy.includeExceptions
+            ? exceptionLookup.global
+            : undefined
+      let cursor = previousSchoolDate(
+        newTargetDate,
+        workingCopy.includeWeekends,
+        lastBlocked
+      )
+      const precedingDates = new Array<Date>(precedingItems.length)
+      precedingDates[precedingItems.length - 1] = cursor
+
+      for (let i = precedingItems.length - 2; i >= 0; i--) {
+        const span = precedingGaps[i] ?? 1
+        const itemLayer = workingCopy.layers.find(
+          (layer) => layer.key === precedingItems[i]!.layerKey
+        )
+        const blockedDates =
+          workingCopy.includeExceptions && itemLayer
+            ? getBlockedDatesForLayer(
+                itemLayer.key,
+                exceptionLookup,
+                itemLayer.respectsGlobalExceptions !== false
+              )
+            : workingCopy.includeExceptions
+              ? exceptionLookup.global
+              : undefined
+        cursor = subtractValidSchoolDays(
+          precedingDates[i + 1]!,
+          span,
+          workingCopy.includeWeekends,
+          blockedDates
+        )
+        precedingDates[i] = cursor
+      }
+
+      for (let i = 0; i < precedingItems.length; i++) {
+        const item = precedingItems[i]!
+        updatedItemsMap.set(item.id, {
+          ...item,
+          date: precedingDates[i]!.toISOString(),
+        })
+      }
+    }
+
+    const itemsToReflow = [...updatedItemsMap.values()]
       .filter(
         (item) =>
           chainingLayerKeys.has(item.layerKey) &&
           (item.sequenceIndex ?? 0) >= startingSequence
       )
-      .sort(
-        (a, b) =>
-        (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0)
-      )
+      .sort((a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
 
     if (itemsToReflow.length === 0) {
-      const updatedItems = workingCopy.scheduledItems.map((item) =>
-        item.id === targetItem.id
-          ? { ...item, date: newTargetDate.toISOString() }
-          : item
-      )
-      return { ...workingCopy, scheduledItems: updatedItems }
+      updatedItemsMap.set(targetItem.id, {
+        ...targetItem,
+        date: newTargetDate.toISOString(),
+      })
+      let scheduledItems = Array.from(updatedItemsMap.values())
+      if (shouldPromoteHead) {
+        scheduledItems = promoteMovedItemToChainHead(
+          scheduledItems,
+          targetItem.layerKey,
+          targetItem.id
+        )
+      }
+      return { ...workingCopy, scheduledItems }
     }
 
-    const targetIndex = itemsToReflow.findIndex(
-      (item) => item.id === targetItem.id
-    )
+    const targetIndex = itemsToReflow.findIndex((item) => item.id === targetItem.id)
     if (targetIndex === -1) {
-      const updatedItems = workingCopy.scheduledItems.map((item) =>
-        item.id === targetItem.id
-          ? { ...item, date: newTargetDate.toISOString() }
-          : item
-      )
-      return { ...workingCopy, scheduledItems: updatedItems }
+      updatedItemsMap.set(targetItem.id, {
+        ...targetItem,
+        date: newTargetDate.toISOString(),
+      })
+      let scheduledItems = Array.from(updatedItemsMap.values())
+      if (shouldPromoteHead) {
+        scheduledItems = promoteMovedItemToChainHead(
+          scheduledItems,
+          targetItem.layerKey,
+          targetItem.id
+        )
+      }
+      return { ...workingCopy, scheduledItems }
     }
     if (targetIndex > 0) {
       const [targetInList] = itemsToReflow.splice(targetIndex, 1)
@@ -384,20 +561,12 @@ export function useScheduleAdjuster() {
     }
 
     const firstItem = itemsToReflow[0]!
-    const updatedFirstItem = {
+    updatedItemsMap.set(firstItem.id, {
       ...firstItem,
       date: newTargetDate.toISOString(),
-    }
+    })
 
     const remainingItems = itemsToReflow.slice(1)
-
-    const updatedItemsMap = new Map<string, ScheduledItem>()
-    for (const item of workingCopy.scheduledItems) {
-      updatedItemsMap.set(item.id, item)
-    }
-
-    updatedItemsMap.set(updatedFirstItem.id, updatedFirstItem)
-
     let previousDate = newTargetDate
     for (let i = 0; i < remainingItems.length; i++) {
       const item = remainingItems[i]!
@@ -426,9 +595,18 @@ export function useScheduleAdjuster() {
       previousDate = nextDate
     }
 
+    let scheduledItems = Array.from(updatedItemsMap.values())
+    if (shouldPromoteHead) {
+      scheduledItems = promoteMovedItemToChainHead(
+        scheduledItems,
+        targetItem.layerKey,
+        targetItem.id
+      )
+    }
+
     return {
       ...workingCopy,
-      scheduledItems: Array.from(updatedItemsMap.values()),
+      scheduledItems,
     }
   }
 

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import type { Calendar, ScheduledItem } from '@/features/calendar/types/calendar'
+import { chainHeadIdsByLayer } from '@/features/calendar/utils/chainHead'
 
 const props = defineProps<{
   calendar: Calendar
@@ -9,6 +10,8 @@ const props = defineProps<{
   visibleLayerKeys?: string[]
   disabled?: boolean
 }>()
+
+const chainHeadIds = computed(() => chainHeadIdsByLayer(props.calendar))
 
 const emit = defineEmits<{
   (event: 'select-day', scheduledItemId: string): void
@@ -94,7 +97,17 @@ function handleShift(item: ScheduledItem, delta: number) {
               @click="emit('select-day', item.id)"
             >
               <div class="flex w-full items-center justify-between gap-2">
-                <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ item.title }}</span>
+                <span class="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                  <span
+                    v-if="chainHeadIds.has(item.id)"
+                    class="inline-flex shrink-0 text-amber-500"
+                    title="Chain head"
+                    aria-label="Chain head"
+                  >
+                    ★
+                  </span>
+                  <span class="truncate">{{ item.title }}</span>
+                </span>
                 <span class="text-xs text-slate-500 dark:text-slate-400">{{ formatDateDisplay(item.date) }}</span>
               </div>
 

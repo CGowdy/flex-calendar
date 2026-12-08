@@ -338,10 +338,19 @@ export interface CreateCalendarRequest {
  * - `layerKeys` optionally restricts which layers participate in the shift.
  *   If omitted, the implementation may decide based on chainBehavior and other rules.
  */
+/**
+ * How to resolve a linked-layer drop that would overlap an earlier item.
+ * - `new-chain-head`: allow the overlap; promote the moved item to chain head.
+ * - `push-preceding`: move earlier items backward so the drop day stays clean.
+ */
+export type OverlapResolution = 'new-chain-head' | 'push-preceding'
+
 export interface ShiftScheduledItemsRequest {
   scheduledItemId: string
   shiftByDays: number
   layerKeys?: string[]
+  /** Required by the UI when a linked drop would overlap an earlier item. */
+  overlapResolution?: OverlapResolution
 }
 
 /**

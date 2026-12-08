@@ -435,7 +435,8 @@ export const useCalendarStore = defineStore('calendar', () => {
   }
 
   async function shiftScheduledItem(
-    payload: ShiftScheduledItemsRequest
+    payload: ShiftScheduledItemsRequest,
+    hooks?: { afterOptimistic?: () => void | Promise<void> }
   ): Promise<Calendar | null> {
     if (!activeCalendar.value || !activeCalendarId.value) {
       return null
@@ -461,6 +462,10 @@ export const useCalendarStore = defineStore('calendar', () => {
       activeCalendar.value,
       shiftOptions
     )
+    // WHY: let UI FLIP-animate from the optimistic layout before the network round-trip.
+    if (hooks?.afterOptimistic) {
+      await hooks.afterOptimistic()
+    }
 
     const generation = backendGeneration
     try {

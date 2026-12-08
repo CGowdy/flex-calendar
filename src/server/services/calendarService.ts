@@ -31,7 +31,10 @@ import {
   generateValidSchoolDates,
   getBlockedDatesForLayer,
   nextSchoolDate,
+  normalizeDate,
   normalizeDateInput,
+  previousSchoolDate,
+  subtractValidSchoolDays,
 } from '../utils/dateUtils.js'
 import { nanoid } from '../utils/id.js'
 
@@ -1187,6 +1190,121 @@ export async function shiftScheduledItems(
   // Find the starting sequence for reflow
   const startingSequence =
     targetItem.sequenceIndex ?? targetItem.groupingSequence
+  const targetDateKey = normalizeDate(newTargetDate)
+  const precedingItems = calendar.scheduledItems
+    .filter(
+      (item: ScheduledItemSubdocument) =>
+        chainingLayerKeys.includes(item.layerKey) &&
+        (item.sequenceIndex ?? item.groupingSequence) < startingSequence
+    )
+    .sort(
+      (a: ScheduledItemSubdocument, b: ScheduledItemSubdocument) =>
+        (a.sequenceIndex ?? a.groupingSequence) -
+        (b.sequenceIndex ?? b.groupingSequence)
+    )
+  const overlapsEarlier = precedingItems.some((item: ScheduledItemSubdocument) => {
+    const duration = Math.max(1, item.durationDays ?? 1)
+    const itemLayer = layerByKey.get(item.layerKey)
+    const blocked =
+      includeExceptions && itemLayer
+        ? getBlockedDatesForLayer(
+            itemLayer.key,
+            exceptionLookup,
+            itemLayer.respectsGlobalExceptions !== false
+          )
+        : includeExceptions
+          ? exceptionLookup.global
+          : undefined
+    let remaining = duration
+    let cursor = new Date(item.date)
+    let guard = 0
+    while (remaining > 0 && guard < 2000) {
+      guard += 1
+      cursor = nextSchoolDate(cursor, calendar.includeWeekends, blocked)
+      if (normalizeDate(cursor) === targetDateKey) return true
+      remaining -= 1
+      cursor = addDays(cursor, 1)
+    }
+    return false
+  })
+  // WHY: omit flag = legacy overlap without renumber; promote only on explicit choice.
+  const overlapResolution = payload.overlapResolution
+  const shouldPromoteHead =
+    overlapsEarlier && overlapResolution === 'new-chain-head'
+
+  // WHY: push preceding items back first so the drop day is free before suffix reflow.
+  if (overlapResolution === 'push-preceding' && precedingItems.length > 0) {
+    const precedingGaps: number[] = []
+    for (let i = 0; i < precedingItems.length - 1; i++) {
+      const current = new Date(precedingItems[i]!.date)
+      const next = new Date(precedingItems[i + 1]!.date)
+      const nextLayer = layerByKey.get(precedingItems[i + 1]!.layerKey)
+      const blockedDatesForNext =
+        includeExceptions && nextLayer
+          ? getBlockedDatesForLayer(
+              nextLayer.key,
+              exceptionLookup,
+              nextLayer.respectsGlobalExceptions !== false
+            )
+          : includeExceptions
+            ? exceptionLookup.global
+            : undefined
+      const span = countValidDaySpan(
+        current,
+        next,
+        calendar.includeWeekends,
+        blockedDatesForNext
+      )
+      // Preserve 0 for same-day stacks; clamp only absurd values.
+      precedingGaps.push(span >= 0 && span < 1000 ? span : 1)
+    }
+
+    const lastPreceding = precedingItems[precedingItems.length - 1]!
+    const lastLayer = layerByKey.get(lastPreceding.layerKey)
+    const lastBlocked =
+      includeExceptions && lastLayer
+        ? getBlockedDatesForLayer(
+            lastLayer.key,
+            exceptionLookup,
+            lastLayer.respectsGlobalExceptions !== false
+          )
+        : includeExceptions
+          ? exceptionLookup.global
+          : undefined
+    let cursor = previousSchoolDate(
+      newTargetDate,
+      calendar.includeWeekends,
+      lastBlocked
+    )
+    const precedingDates = new Array<Date>(precedingItems.length)
+    precedingDates[precedingItems.length - 1] = cursor
+
+    for (let i = precedingItems.length - 2; i >= 0; i--) {
+      const span = precedingGaps[i] ?? 1
+      const itemLayer = layerByKey.get(precedingItems[i]!.layerKey)
+      const blockedDates =
+        includeExceptions && itemLayer
+          ? getBlockedDatesForLayer(
+              itemLayer.key,
+              exceptionLookup,
+              itemLayer.respectsGlobalExceptions !== false
+            )
+          : includeExceptions
+            ? exceptionLookup.global
+            : undefined
+      cursor = subtractValidSchoolDays(
+        precedingDates[i + 1]!,
+        span,
+        calendar.includeWeekends,
+        blockedDates
+      )
+      precedingDates[i] = cursor
+    }
+
+    for (let i = 0; i < precedingItems.length; i++) {
+      precedingItems[i]!.date = precedingDates[i]!
+    }
+  }
 
   // Get all days that need to be reflowed, sorted by sequence
   const itemsToReflow = calendar.scheduledItems
@@ -1204,83 +1322,102 @@ export async function shiftScheduledItems(
   if (itemsToReflow.length === 0) {
     // No items to reflow, just update target item
     targetItem.date = newTargetDate
-    calendar.markModified('scheduledItems')
-    await calendar.save()
-    return toCalendarDTO(calendar)
-  }
+  } else {
+    // Ensure target day is first (sequence ties)
+    const targetIndex = itemsToReflow.findIndex(
+      (item: ScheduledItemSubdocument) => item._id === targetItem._id
+    )
+    if (targetIndex === -1) {
+      targetItem.date = newTargetDate
+    } else {
+      if (targetIndex > 0) {
+        const [targetInList] = itemsToReflow.splice(targetIndex, 1)
+        if (targetInList) {
+          itemsToReflow.unshift(targetInList)
+        }
+      }
 
-  // Ensure target day is first (sequence ties)
-  const targetIndex = itemsToReflow.findIndex(
-    (item: ScheduledItemSubdocument) => item._id === targetItem._id
-  )
-  if (targetIndex === -1) {
-    targetItem.date = newTargetDate
-    calendar.markModified('scheduledItems')
-    await calendar.save()
-    return toCalendarDTO(calendar)
-  }
-  if (targetIndex > 0) {
-    const [targetInList] = itemsToReflow.splice(targetIndex, 1)
-    if (targetInList) {
-      itemsToReflow.unshift(targetInList)
+      // Capture valid-day gaps between consecutive days
+      const gapSpans: number[] = []
+      for (let i = 0; i < itemsToReflow.length - 1; i++) {
+        const current = new Date(itemsToReflow[i]!.date)
+        const next = new Date(itemsToReflow[i + 1]!.date)
+        const nextLayer = layerByKey.get(itemsToReflow[i + 1]!.layerKey)
+        const blockedDatesForNext =
+          includeExceptions && nextLayer
+            ? getBlockedDatesForLayer(
+                nextLayer.key,
+                exceptionLookup,
+                nextLayer.respectsGlobalExceptions !== false
+              )
+            : includeExceptions
+              ? exceptionLookup.global
+              : undefined
+        const span = countValidDaySpan(
+          current,
+          next,
+          calendar.includeWeekends,
+          blockedDatesForNext
+        )
+        gapSpans.push(span > 0 ? span : 1)
+      }
+
+      // Set the target day's new date (it's the first in the reflow list)
+      const firstItem = itemsToReflow[0]!
+      firstItem.date = newTargetDate
+
+      const remainingItems = itemsToReflow.slice(1)
+
+      if (remainingItems.length > 0) {
+        let previousDate = newTargetDate
+        for (let i = 0; i < remainingItems.length; i++) {
+          const span = gapSpans[i] ?? 1
+          const itemLayer = layerByKey.get(remainingItems[i]!.layerKey)
+          const blockedDates =
+            includeExceptions && itemLayer
+              ? getBlockedDatesForLayer(
+                  itemLayer.key,
+                  exceptionLookup,
+                  itemLayer.respectsGlobalExceptions !== false
+                )
+              : includeExceptions
+                ? exceptionLookup.global
+                : undefined
+
+          const nextDate = addValidSchoolDays(
+            previousDate,
+            span,
+            calendar.includeWeekends,
+            blockedDates
+          )
+          remainingItems[i]!.date = nextDate
+          previousDate = nextDate
+        }
+      }
     }
   }
 
-  // Capture valid-day gaps between consecutive days
-  const gapSpans: number[] = []
-  for (let i = 0; i < itemsToReflow.length - 1; i++) {
-    const current = new Date(itemsToReflow[i]!.date)
-    const next = new Date(itemsToReflow[i + 1]!.date)
-    const nextLayer = layerByKey.get(itemsToReflow[i + 1]!.layerKey)
-    const blockedDatesForNext =
-      includeExceptions && nextLayer
-        ? getBlockedDatesForLayer(
-            nextLayer.key,
-            exceptionLookup,
-            nextLayer.respectsGlobalExceptions !== false
-          )
-        : includeExceptions
-          ? exceptionLookup.global
-          : undefined
-    const span = countValidDaySpan(
-      current,
-      next,
-      calendar.includeWeekends,
-      blockedDatesForNext
-    )
-    gapSpans.push(span > 0 ? span : 1)
-  }
-
-  // Set the target day's new date (it's the first in the reflow list)
-  const firstItem = itemsToReflow[0]!
-  firstItem.date = newTargetDate
-
-  const remainingItems = itemsToReflow.slice(1)
-
-  if (remainingItems.length > 0) {
-    let previousDate = newTargetDate
-    for (let i = 0; i < remainingItems.length; i++) {
-      const span = gapSpans[i] ?? 1
-      const itemLayer = layerByKey.get(remainingItems[i]!.layerKey)
-      const blockedDates =
-        includeExceptions && itemLayer
-          ? getBlockedDatesForLayer(
-              itemLayer.key,
-              exceptionLookup,
-              itemLayer.respectsGlobalExceptions !== false
-            )
-          : includeExceptions
-            ? exceptionLookup.global
-            : undefined
-
-      const nextDate = addValidSchoolDays(
-        previousDate,
-        span,
-        calendar.includeWeekends,
-        blockedDates
+  if (shouldPromoteHead) {
+    const layerItems = calendar.scheduledItems
+      .filter((item: ScheduledItemSubdocument) => item.layerKey === targetItem.layerKey)
+      .sort(
+        (a: ScheduledItemSubdocument, b: ScheduledItemSubdocument) =>
+          (a.sequenceIndex ?? a.groupingSequence) -
+          (b.sequenceIndex ?? b.groupingSequence)
       )
-      remainingItems[i]!.date = nextDate
-      previousDate = nextDate
+    const moved = layerItems.find(
+      (item: ScheduledItemSubdocument) => item._id === targetItem._id
+    )
+    if (moved) {
+      const others = layerItems.filter(
+        (item: ScheduledItemSubdocument) => item._id !== targetItem._id
+      )
+      ;[moved, ...others].forEach((item, index) => {
+        item.sequenceIndex = index + 1
+        if ('groupingSequence' in item) {
+          item.groupingSequence = index + 1
+        }
+      })
     }
   }
 

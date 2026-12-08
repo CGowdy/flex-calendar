@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { Calendar, ScheduledItem, CalendarLayer } from '@/features/calendar/types/calendar'
+import type {
+  Calendar,
+  ScheduledItem,
+  CalendarLayer,
+  OverlapResolution,
+  ShiftScheduledItemsRequest,
+} from '@/features/calendar/types/calendar'
 
 import CalendarNavigation from './ui/CalendarNavigation.vue'
 import CalendarDayCell from './ui/CalendarDayCell.vue'
+import OverlapDropChooser from './OverlapDropChooser.vue'
 import {
   dayKey,
   parseIsoDate,
@@ -16,6 +23,8 @@ import {
 import { buildExceptionLookup } from '@/features/calendar/composables/useExceptionLookup'
 import { useDragAndDrop } from '@/features/calendar/composables/useDragAndDrop'
 import { isExceptionLayer } from '@/features/calendar/utils/isExceptionLayer'
+import { chainHeadIdsByLayer } from '@/features/calendar/utils/chainHead'
+import { needsLinkedOverlapChooser } from '@/features/calendar/utils/overlapDrop'
 
 const props = withDefaults(
   defineProps<{
@@ -43,17 +52,13 @@ const dragOverKey = dragAndDrop.dragOverKey
 
 const emit = defineEmits<{
   (event: 'select-day', dayId: string): void
-  (
-    event: 'shift-day',
-    payload: {
-      scheduledItemId: string
-      shiftByDays: number
-      layerKeys?: string[]
-    }
-  ): void
+  (event: 'shift-day', payload: ShiftScheduledItemsRequest): void
   (event: 'update:viewDate', d: Date): void
   (event: 'add-event', payload: { date: string }): void
 }>()
+
+const pendingOverlap = ref<ShiftScheduledItemsRequest | null>(null)
+const chainHeadIds = computed(() => chainHeadIdsByLayer(props.calendar))
 
 const todayIso = new Date().toISOString().slice(0, 10)
 const visibleMonth = ref(new Date(props.viewDate ?? new Date()))
@@ -406,8 +411,27 @@ function handleDrop(date: Date, ev: DragEvent) {
         ? false
         : isDateBlocked(layerKey, day, weekends),
     includeWeekends,
-    (payload) => emit('shift-day', payload)
+    (payload) => {
+      if (needsLinkedOverlapChooser(props.calendar, payload.scheduledItemId, date)) {
+        // WHY: drop sets suppressClicks for 300ms; clear it so the chooser stays clickable.
+        dragAndDrop.suppressClicks.value = false
+        pendingOverlap.value = payload
+        return
+      }
+      emit('shift-day', payload)
+    }
   )
+}
+
+function closeOverlapChooser() {
+  pendingOverlap.value = null
+}
+
+function confirmOverlapChoice(resolution: OverlapResolution) {
+  if (!pendingOverlap.value) return
+  const payload = { ...pendingOverlap.value, overlapResolution: resolution }
+  pendingOverlap.value = null
+  emit('shift-day', payload)
 }
 
 
@@ -427,57 +451,66 @@ function handleBadgeLeave(eventId: string) {
 </script>
 
 <template>
-  <section class="flex flex-col gap-4" @click.capture="handleCaptureClick">
-    <CalendarNavigation
-      :label="monthLabel"
-      :prev-label="'Previous month'"
-      :next-label="'Next month'"
-      :on-prev="prevMonth"
-      :on-next="nextMonth"
-    />
+  <div class="flex flex-col gap-4">
+    <section class="flex flex-col gap-4" @click.capture="handleCaptureClick">
+      <CalendarNavigation
+        :label="monthLabel"
+        :prev-label="'Previous month'"
+        :next-label="'Next month'"
+        :on-prev="prevMonth"
+        :on-next="nextMonth"
+      />
 
-    <div class="grid grid-cols-7 gap-px rounded-2xl bg-slate-200/70 p-px dark:bg-slate-700/60">
-      <div
-        v-for="d in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"
-        :key="d"
-        class="bg-slate-50 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-800/70 dark:text-slate-300"
-      >
-        {{ d }}
+      <div class="grid grid-cols-7 gap-px rounded-2xl bg-slate-200/70 p-px dark:bg-slate-700/60">
+        <div
+          v-for="d in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']"
+          :key="d"
+          class="bg-slate-50 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-800/70 dark:text-slate-300"
+        >
+          {{ d }}
+        </div>
+
+        <template v-for="(week, wi) in weeks" :key="wi">
+          <CalendarDayCell
+            v-for="date in week"
+            :key="date.toISOString()"
+            :date="date"
+            :display-items="displayItemsByDate[dayKey(date)] ?? []"
+            :selected-day-id="selectedDayId"
+            :hovered-event-id="hoveredEventId"
+            :dragging-segment-id="draggingSegmentId"
+            :is-dragging="isDragging"
+            :drag-over-key="dragOverKey"
+            :today-iso="todayIso"
+            :is-same-month="isSameMonth(date, visibleMonth)"
+            :visible-month="visibleMonth"
+            :ghost-style="ghostStyle"
+            :cell-gap-px="CELL_GAP_PX"
+            :cell-padding-px="DAY_PADDING_PX"
+            :get-layer-color="getLayerColor"
+            :can-add-event="canAddEvent"
+            :chain-head-ids="chainHeadIds"
+            @select-day="(dayId) => emit('select-day', dayId)"
+            @add-event="(payload) => emit('add-event', payload)"
+            @dragstart="(payload) => handleDragStart(payload.item, payload.segmentId, payload.segmentOffset, payload.ev)"
+            @dragend="resetDraggingState"
+            @badge-enter="handleBadgeEnter"
+            @badge-leave="handleBadgeLeave"
+            @dragenter="(ev) => handleDragEnter(date, ev)"
+            @dragover="handleDragOver"
+            @dragleave="() => handleDragLeave(date)"
+            @drop="(ev) => handleDrop(date, ev)"
+          />
+        </template>
       </div>
+    </section>
 
-      <template v-for="(week, wi) in weeks" :key="wi">
-        <CalendarDayCell
-          v-for="date in week"
-          :key="date.toISOString()"
-          :date="date"
-          :display-items="displayItemsByDate[dayKey(date)] ?? []"
-          :selected-day-id="selectedDayId"
-          :hovered-event-id="hoveredEventId"
-          :dragging-segment-id="draggingSegmentId"
-          :is-dragging="isDragging"
-          :drag-over-key="dragOverKey"
-          :today-iso="todayIso"
-          :is-same-month="isSameMonth(date, visibleMonth)"
-          :visible-month="visibleMonth"
-          :ghost-style="ghostStyle"
-          :cell-gap-px="CELL_GAP_PX"
-          :cell-padding-px="DAY_PADDING_PX"
-          :get-layer-color="getLayerColor"
-          :can-add-event="canAddEvent"
-          @select-day="(dayId) => emit('select-day', dayId)"
-          @add-event="(payload) => emit('add-event', payload)"
-          @dragstart="(payload) => handleDragStart(payload.item, payload.segmentId, payload.segmentOffset, payload.ev)"
-          @dragend="resetDraggingState"
-          @badge-enter="handleBadgeEnter"
-          @badge-leave="handleBadgeLeave"
-          @dragenter="(ev) => handleDragEnter(date, ev)"
-          @dragover="handleDragOver"
-          @dragleave="() => handleDragLeave(date)"
-          @drop="(ev) => handleDrop(date, ev)"
-        />
-      </template>
-    </div>
-  </section>
+    <OverlapDropChooser
+      :open="!!pendingOverlap"
+      @close="closeOverlapChooser"
+      @choose="confirmOverlapChoice"
+    />
+  </div>
 </template>
 
 
