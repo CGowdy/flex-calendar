@@ -34,8 +34,6 @@ const state = reactive({
   isSyncingDate: false, // Flag to prevent shift when syncing from props
 })
 
-const layerOptions = computed(() => props.calendar?.layers ?? [])
-
 watch(
   () => props.day,
   (day) => {

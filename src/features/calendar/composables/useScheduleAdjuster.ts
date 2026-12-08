@@ -22,14 +22,6 @@ function normalizeDate(date: Date): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
 }
 
-function getExceptionLayerKeys(layers: CalendarLayer[]): Set<string> {
-  return new Set(
-    layers
-      .filter((layer) => layer.kind === 'exception' || layer.key === 'exceptions')
-      .map((layer) => layer.key)
-  )
-}
-
 function getBlockedDatesForLayer(
   layerKey: string,
   lookup: ExceptionLookup,

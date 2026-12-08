@@ -507,16 +507,6 @@ describe('calendarService.updateExceptions', () => {
       (i) => i.layerKey === 'mercy' && i.sequenceIndex === 73
     )
     if (!day73) {
-      // If Day 73 doesn't exist, create test items manually
-      const ref = calendar.scheduledItems.find((i) => i.layerKey === 'mercy' && i.sequenceIndex === 1)
-      if (!ref) throw new Error('No reference item found')
-      const refDate = new Date(ref.date)
-      // Add items at specific dates for testing
-      const testItems = [
-        { seq: 73, date: new Date('2025-12-12') },
-        { seq: 74, date: new Date('2025-12-13') },
-        { seq: 75, date: new Date('2025-12-16') },
-      ]
       // This test requires manual item creation, skip for now
       return
     }
