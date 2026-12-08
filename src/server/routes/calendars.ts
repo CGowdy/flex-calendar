@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
+import { env } from '../config/env.js'
 import {
   addScheduledItemSchema,
   calendarIdParamsSchema,
@@ -56,6 +57,13 @@ export async function calendarsRoutes(app: FastifyInstance) {
   })
 
   app.delete('/:calendarId/layers/:layerKey', async (request) => {
+    // Soft-guard for public demo: allow DnD / exception edits, block wipe-style deletes.
+    if (env.DEMO_MODE) {
+      throw app.httpErrors.forbidden(
+        'Layer delete is disabled in demo mode. Use POST /api/demo/reset to restore the sample.'
+      )
+    }
+
     const { calendarId, layerKey } = z
       .object({
         calendarId: z.string().min(1),

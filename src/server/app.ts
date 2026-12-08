@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify'
 
 import { env } from './config/env.js'
 import { calendarsRoutes } from './routes/calendars.js'
+import { demoRoutes } from './routes/demo.js'
 
 export function buildServer(): FastifyInstance {
   const app = fastify({
@@ -17,10 +18,17 @@ export function buildServer(): FastifyInstance {
   })
   app.register(sensible)
 
-  app.get('/health', async () => ({ status: 'ok' }))
+  app.get('/health', async () => ({
+    status: 'ok',
+    demoMode: env.DEMO_MODE,
+  }))
 
   app.register(calendarsRoutes, {
     prefix: '/api/calendars',
+  })
+
+  app.register(demoRoutes, {
+    prefix: '/api/demo',
   })
 
   return app
