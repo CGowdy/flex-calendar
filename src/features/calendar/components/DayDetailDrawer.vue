@@ -11,13 +11,18 @@ import Button from './ui/Button.vue'
 import FormInput from './ui/FormInput.vue'
 import { dayKey, parseIsoDate, daysBetween } from '@/features/calendar/composables/useDateUtils'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   open: boolean
   calendar: Calendar | null
   day: ScheduledItem | null
   linkedLayerKeys: string[]
   busy?: boolean
-}>()
+  /** Hide split/merge where the backend refuses them (demo sandbox, DEMO_MODE). */
+  allowSplit?: boolean
+}>(), {
+  busy: false,
+  allowSplit: true,
+})
 
 const emit = defineEmits<{
   (event: 'close'): void
@@ -227,7 +232,7 @@ function handleUnsplit() {
           </form>
         </Card>
 
-        <Card padding="md" class="space-y-4">
+        <Card v-if="allowSplit" padding="md" class="space-y-4">
           <header class="space-y-1">
             <h3 class="text-base font-semibold text-slate-900 dark:text-white">Split event</h3>
             <p class="text-sm text-slate-500 dark:text-slate-400">

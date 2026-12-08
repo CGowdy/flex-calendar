@@ -39,10 +39,20 @@ describe('classifyDemoWrite', () => {
     })
   })
 
-  it('forbids create calendar, layer delete, and wipe-style spam', () => {
+  it('rate-limits layer create and layer delete (cap enforced by route)', () => {
+    expect(classifyDemoWrite('POST', '/api/calendars/abc/layers')).toMatchObject({
+      action: 'rateLimit',
+      bucket: 'mutation',
+    })
+    expect(
+      classifyDemoWrite('DELETE', '/api/calendars/abc/layers/plan')
+    ).toMatchObject({ action: 'rateLimit', bucket: 'mutation' })
+  })
+
+  it('forbids create calendar, calendar delete, and wipe-style spam', () => {
     expect(classifyDemoWrite('POST', '/api/calendars').action).toBe('forbid')
     expect(
-      classifyDemoWrite('DELETE', '/api/calendars/abc/layers/plan').action
+      classifyDemoWrite('DELETE', '/api/calendars/abc/layers').action
     ).toBe('forbid')
     expect(classifyDemoWrite('DELETE', '/api/calendars/abc').action).toBe(
       'forbid'

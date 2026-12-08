@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@api/calendarApi', () => ({
   createCalendar: vi.fn(),
+  createLayer: vi.fn(),
   fetchCalendarById: vi.fn(),
   fetchCalendars: vi.fn(),
   createScheduledItem: vi.fn(),

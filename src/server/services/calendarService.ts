@@ -16,6 +16,7 @@ import type {
 import type {
   AddScheduledItemInput,
   CreateCalendarInput,
+  CreateLayerInput,
   ShiftScheduledItemsInput,
   SplitScheduledItemInput,
   UnsplitScheduledItemInput,
@@ -85,9 +86,13 @@ const DEFAULT_LAYERS: Array<
   },
 ]
 
+/** Effective kind: legacy records keyed `exceptions` are exception layers even without `kind`. */
+function isExceptionLayer(layer: { key: string; kind?: string } | undefined): boolean {
+  return layer?.kind === 'exception' || layer?.key === 'exceptions'
+}
+
 function toLayerDTO(layer: CalendarLayer): CalendarLayerDTO {
-  const kind: 'standard' | 'exception' =
-    layer.kind === 'exception' || layer.key === 'exceptions' ? 'exception' : 'standard'
+  const kind: 'standard' | 'exception' = isExceptionLayer(layer) ? 'exception' : 'standard'
 
   return {
     key: layer.key,
@@ -171,7 +176,7 @@ function layerAllowsChain(
   layer: CalendarLayerSubdocument | CalendarLayer | undefined
 ): boolean {
   if (!layer) return false
-  if (layer.kind === 'exception') return false
+  if (isExceptionLayer(layer)) return false
   return Boolean(layer.autoShift)
 }
 
@@ -206,7 +211,7 @@ function normalizeLayers(layers: CreateCalendarInput['layers']): NormalizedLayer
   }
 
   return definedLayers.map((layer) => {
-    const kind = layer.kind ?? 'standard'
+    const kind = isExceptionLayer(layer) ? 'exception' : 'standard'
     const providedTemplateConfig: NormalizedLayer['templateConfig'] | undefined =
       layer.templateConfig
         ? {
@@ -341,9 +346,17 @@ export async function getCalendarById(
   return toCalendarDTO(calendar)
 }
 
+export class ExceptionLayerRequiredError extends Error {
+  constructor(layerKey: string) {
+    super(`Exception layer ${layerKey} does not exist`)
+    this.name = 'ExceptionLayerRequiredError'
+  }
+}
+
 export async function updateExceptions(
   calendarId: string,
-  payload: UpdateExceptionsInput
+  payload: UpdateExceptionsInput,
+  options: { requireExistingLayer?: boolean } = {}
 ): Promise<CalendarDTO | null> {
   if (!Types.ObjectId.isValid(calendarId)) {
     return null
@@ -355,6 +368,10 @@ export async function updateExceptions(
   // Ensure exceptions layer exists
   const exceptionsKey = payload.layerKey ?? 'exceptions'
   let exceptionsLayer = calendar.layers.find((l) => l.key === exceptionsKey)
+  if (options.requireExistingLayer && !isExceptionLayer(exceptionsLayer)) {
+    throw new ExceptionLayerRequiredError(exceptionsKey)
+  }
+  let layersChanged = false
   if (!exceptionsLayer) {
     exceptionsLayer = {
       key: exceptionsKey,
@@ -365,10 +382,12 @@ export async function updateExceptions(
       kind: 'exception',
     } as CalendarLayerSubdocument
     calendar.layers.push(exceptionsLayer)
-  } else {
+    layersChanged = true
+  } else if (exceptionsLayer.kind !== 'exception' || exceptionsLayer.autoShift) {
     // Ensure it's treated as exception
     exceptionsLayer.kind = 'exception'
     exceptionsLayer.autoShift = false
+    layersChanged = true
   }
 
   const addEntries = payload.addEntries ?? []
@@ -468,7 +487,7 @@ export async function updateExceptions(
     )
     const exceptionLayerKeys = new Set(
       calendar.layers
-        .filter((layer) => layer.kind === 'exception')
+        .filter((layer) => isExceptionLayer(layer))
         .map((layer) => layer.key)
     )
     const exceptionLookup = buildExceptionLookup({
@@ -571,7 +590,9 @@ export async function updateExceptions(
     }
   }
 
-  calendar.markModified('layers')
+  if (layersChanged) {
+    calendar.markModified('layers')
+  }
   calendar.markModified('scheduledItems')
   await calendar.save()
   return toCalendarDTO(calendar)
@@ -677,7 +698,7 @@ export async function splitScheduledItem(
   )
 
   const exceptionLayerKeys = new Set(
-    calendar.layers.filter((l) => l.kind === 'exception').map((l) => l.key)
+    calendar.layers.filter((l) => isExceptionLayer(l)).map((l) => l.key)
   )
   const exceptionLookup = buildExceptionLookup({
     items: calendar.scheduledItems,
@@ -866,7 +887,7 @@ export async function createCalendar(
   const layerKeySet = new Set(normalizedLayers.map(({ layer }) => layer.key))
   const standardLayerKeys = new Set(
     normalizedLayers
-      .filter(({ layer }) => layer.kind !== 'exception')
+      .filter(({ layer }) => !isExceptionLayer(layer))
       .map(({ layer }) => layer.key)
   )
 
@@ -929,7 +950,7 @@ export async function createCalendar(
 
   const exceptionLayerKeys = new Set(
     normalizedLayers
-      .filter(({ layer }) => layer.kind === 'exception' || layer.key === 'exceptions')
+      .filter(({ layer }) => isExceptionLayer(layer))
       .map(({ layer }) => layer.key)
   )
 
@@ -945,7 +966,7 @@ export async function createCalendar(
     startDate === null
       ? []
       : normalizedLayers.flatMap(({ layer, templateConfig }) => {
-          if (layer.kind === 'exception' || templateConfig?.mode === 'manual') {
+          if (isExceptionLayer(layer) || templateConfig?.mode === 'manual') {
             return []
           }
 
@@ -988,6 +1009,92 @@ export async function createCalendar(
   return toCalendarDTO(calendar)
 }
 
+/**
+ * After an exception lands on a new date, push items that the exception now blocks
+ * to the next available day. Linked layers chain-reflow followers (preserving the
+ * valid-day gaps measured before the move); independent layers move only the
+ * bumped items. The exception itself is never shifted here.
+ */
+function displaceItemsBlockedByException({
+  calendar,
+  exception,
+  exceptionLayerKeys,
+  lookupBeforeMove,
+}: {
+  calendar: CalendarDocument
+  exception: ScheduledItemSubdocument
+  exceptionLayerKeys: Set<string>
+  lookupBeforeMove: ReturnType<typeof buildExceptionLookup>
+}): void {
+  const exceptionDateKey = normalizeDateInput(exception.date)
+  const lookupAfterMove = buildExceptionLookup({
+    items: calendar.scheduledItems,
+    exceptionLayerKeys,
+  })
+  const targets =
+    exception.targetLayerKeys && exception.targetLayerKeys.length > 0
+      ? new Set(exception.targetLayerKeys)
+      : null
+
+  for (const layer of calendar.layers) {
+    if (isExceptionLayer(layer)) continue
+    const respectsGlobal = layer.respectsGlobalExceptions !== false
+    const appliesToLayer = targets ? targets.has(layer.key) : respectsGlobal
+    if (!appliesToLayer) continue
+
+    const blockedAfter = getBlockedDatesForLayer(layer.key, lookupAfterMove, respectsGlobal)
+    const layerItems = calendar.scheduledItems
+      .filter((item) => item.layerKey === layer.key)
+      .sort(
+        (a, b) =>
+          (a.sequenceIndex ?? a.groupingSequence) - (b.sequenceIndex ?? b.groupingSequence)
+      )
+    const startIdx = layerItems.findIndex(
+      (item) => normalizeDateInput(item.date) === exceptionDateKey
+    )
+    if (startIdx === -1) continue
+
+    if (!layerAllowsChain(layer)) {
+      for (const item of layerItems) {
+        if (normalizeDateInput(item.date) !== exceptionDateKey) continue
+        item.date = nextSchoolDate(new Date(item.date), calendar.includeWeekends, blockedAfter)
+      }
+      continue
+    }
+
+    const blockedBefore = getBlockedDatesForLayer(layer.key, lookupBeforeMove, respectsGlobal)
+    const chain = layerItems.slice(startIdx)
+    const gapSpans: number[] = []
+    for (let i = 0; i < chain.length - 1; i++) {
+      // WHY: a 0 span keeps stacked same-day items together after the bump.
+      gapSpans.push(
+        countValidDaySpan(
+          new Date(chain[i]!.date),
+          new Date(chain[i + 1]!.date),
+          calendar.includeWeekends,
+          blockedBefore
+        )
+      )
+    }
+
+    let previousDate = nextSchoolDate(
+      new Date(chain[0]!.date),
+      calendar.includeWeekends,
+      blockedAfter
+    )
+    chain[0]!.date = previousDate
+    for (let i = 1; i < chain.length; i++) {
+      previousDate = addValidSchoolDays(
+        previousDate,
+        gapSpans[i - 1] ?? 0,
+        calendar.includeWeekends,
+        blockedAfter
+      )
+      chain[i]!.date = previousDate
+    }
+  }
+}
+
 export async function shiftScheduledItems(
   calendarId: string,
   payload: ShiftScheduledItemsInput
@@ -1025,7 +1132,7 @@ export async function shiftScheduledItems(
   )
   const exceptionLayerKeys = new Set(
     calendar.layers
-      .filter((layer: CalendarLayerSubdocument) => layer.kind === 'exception')
+      .filter((layer: CalendarLayerSubdocument) => isExceptionLayer(layer))
       .map((layer) => layer.key)
   )
   const exceptionLookup = buildExceptionLookup({
@@ -1040,7 +1147,7 @@ export async function shiftScheduledItems(
   // Validate and adjust target date to next valid school date if needed
   // This ensures the target day doesn't land on a weekend/holiday (unless weekends are included)
   const targetLayer = layerByKey.get(targetItem.layerKey)
-  const targetIsExceptionLayer = targetLayer?.kind === 'exception'
+  const targetIsExceptionLayer = isExceptionLayer(targetLayer)
   const targetBlockedDates =
     !targetIsExceptionLayer && includeExceptions && targetLayer
       ? getBlockedDatesForLayer(
@@ -1060,6 +1167,14 @@ export async function shiftScheduledItems(
   // Independent / exception layers move only the dragged item (no follower reflow).
   if (!layerAllowsChain(targetLayer)) {
     targetItem.date = newTargetDate
+    if (targetIsExceptionLayer && includeExceptions) {
+      displaceItemsBlockedByException({
+        calendar,
+        exception: targetItem,
+        exceptionLayerKeys,
+        lookupBeforeMove: exceptionLookup,
+      })
+    }
     calendar.markModified('scheduledItems')
     await calendar.save()
     return toCalendarDTO(calendar)
@@ -1196,19 +1311,7 @@ export async function updateCalendar(
         if (!patch.name) {
           throw new Error(`Layer ${patch.key} requires a name when creating`)
         }
-        const kind = patch.kind ?? 'standard'
-        const newLayer: CalendarLayerSubdocument = {
-          key: patch.key,
-          name: patch.name,
-          color: patch.color ?? '',
-          description: patch.description ?? '',
-          autoShift: resolveChainBehavior(
-            patch.chainBehavior,
-            patch.autoShift,
-            kind
-          ),
-          kind,
-        }
+        const newLayer = buildNewLayer({ ...patch, name: patch.name })
         calendar.layers.push(newLayer)
         byKey.set(newLayer.key, newLayer)
         modified = true
@@ -1250,6 +1353,72 @@ export async function updateCalendar(
   return toCalendarDTO(calendar)
 }
 
+function buildNewLayer(input: {
+  key: string
+  name: string
+  color?: string
+  description?: string
+  chainBehavior?: 'linked' | 'independent'
+  autoShift?: boolean
+  kind?: 'standard' | 'exception'
+  respectsGlobalExceptions?: boolean
+}): CalendarLayerSubdocument {
+  const kind = isExceptionLayer(input) ? 'exception' : 'standard'
+  return {
+    key: input.key,
+    name: input.name,
+    color: input.color ?? '',
+    description: input.description ?? '',
+    autoShift: resolveChainBehavior(input.chainBehavior, input.autoShift, kind),
+    kind,
+    respectsGlobalExceptions:
+      kind === 'exception' ? false : (input.respectsGlobalExceptions ?? true),
+  }
+}
+
+export type CreateLayerResult =
+  | { status: 'created'; calendar: CalendarDTO }
+  | { status: 'notFound' }
+  | { status: 'duplicateKey' }
+  | { status: 'layerLimit'; maxLayers: number }
+
+export async function createLayer(
+  calendarId: string,
+  input: CreateLayerInput,
+  options: { maxLayers?: number } = {}
+): Promise<CreateLayerResult> {
+  if (!Types.ObjectId.isValid(calendarId)) {
+    return { status: 'notFound' }
+  }
+
+  const filter: Record<string, unknown> = {
+    _id: calendarId,
+    'layers.key': { $ne: input.key },
+  }
+  if (options.maxLayers !== undefined) {
+    // WHY: atomic cap — the push only matches while index maxLayers-1 is still empty.
+    filter[`layers.${options.maxLayers - 1}`] = { $exists: false }
+  }
+
+  const updated = await CalendarModel.findOneAndUpdate(
+    filter,
+    { $push: { layers: buildNewLayer(input) } },
+    { new: true }
+  ).exec()
+  if (updated) {
+    return { status: 'created', calendar: toCalendarDTO(updated) }
+  }
+
+  const existing = await CalendarModel.findById(calendarId).exec()
+  if (!existing) {
+    return { status: 'notFound' }
+  }
+  if (existing.layers.some((layer) => layer.key === input.key)) {
+    return { status: 'duplicateKey' }
+  }
+  return { status: 'layerLimit', maxLayers: options.maxLayers ?? existing.layers.length }
+}
+
 export async function deleteLayer(
   calendarId: string,
   layerKey: string
@@ -1258,29 +1427,13 @@ export async function deleteLayer(
     return null
   }
 
-  const calendar = await CalendarModel.findById(calendarId).exec()
-  if (!calendar) {
-    return null
-  }
+  // WHY: one atomic $pull, so a delete never writes back a stale copy over a concurrent create.
+  const updated = await CalendarModel.findOneAndUpdate(
+    { _id: calendarId, 'layers.key': layerKey },
+    { $pull: { layers: { key: layerKey }, scheduledItems: { layerKey } } },
+    { new: true }
+  ).exec()
 
-  // Find the layer
-  const layerIndex = calendar.layers.findIndex((layer) => layer.key === layerKey)
-  if (layerIndex === -1) {
-    return null
-  }
-
-  // Remove the layer
-  calendar.layers.splice(layerIndex, 1)
-
-  // Remove all scheduled items in this layer
-  calendar.scheduledItems = calendar.scheduledItems.filter(
-    (item) => item.layerKey !== layerKey
-  ) as unknown as typeof calendar.scheduledItems
-
-  calendar.markModified('layers')
-  calendar.markModified('scheduledItems')
-  await calendar.save()
-
-  return toCalendarDTO(calendar)
+  return updated ? toCalendarDTO(updated) : null
 }
 

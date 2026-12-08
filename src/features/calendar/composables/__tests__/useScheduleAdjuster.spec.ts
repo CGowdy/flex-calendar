@@ -599,3 +599,137 @@ describe('useScheduleAdjuster', () => {
   })
 })
 
+describe('useScheduleAdjuster exception displacement', () => {
+  const item = (
+    id: string,
+    layerKey: string,
+    sequenceIndex: number,
+    date: string,
+    extra: Partial<Calendar['scheduledItems'][number]> = {}
+  ): Calendar['scheduledItems'][number] => ({
+    id,
+    date: toUtcIso(date),
+    layerKey,
+    sequenceIndex,
+    title: id,
+    description: '',
+    notes: '',
+    durationDays: 1,
+    metadata: {},
+    ...extra,
+  })
+
+  const buildCalendar = (
+    options: { includeExceptions?: boolean; holidayTargets?: string[] } = {}
+  ): Calendar => ({
+    id: 'cal-displace',
+    name: 'Displacement',
+    startDate: toUtcIso('2026-03-02'),
+    includeWeekends: false,
+    includeExceptions: options.includeExceptions ?? true,
+    layers: [
+      { key: 'plan', name: 'Plan', color: '', description: '', chainBehavior: 'linked', kind: 'standard' },
+      { key: 'notes', name: 'Notes', color: '', description: '', chainBehavior: 'independent', kind: 'standard' },
+      {
+        key: 'free',
+        name: 'Ignores Global',
+        color: '',
+        description: '',
+        chainBehavior: 'linked',
+        kind: 'standard',
+        respectsGlobalExceptions: false,
+      },
+      { key: 'exceptions', name: 'Exceptions', color: '', description: '', chainBehavior: 'independent', kind: 'exception' },
+    ],
+    scheduledItems: [
+      item('p1', 'plan', 1, '2026-03-02'),
+      item('p2', 'plan', 2, '2026-03-03'),
+      item('p3', 'plan', 3, '2026-03-04'),
+      item('p4', 'plan', 4, '2026-03-05'),
+      item('p5', 'plan', 5, '2026-03-06'),
+      item('n1', 'notes', 1, '2026-03-02'),
+      item('n2', 'notes', 2, '2026-03-03'),
+      item('n3', 'notes', 3, '2026-03-04'),
+      item('f1', 'free', 1, '2026-03-04'),
+      item('f2', 'free', 2, '2026-03-05'),
+      item('holiday', 'exceptions', 1, '2026-03-09', {
+        targetLayerKeys: options.holidayTargets,
+      }),
+      item('blackout', 'exceptions', 2, '2026-03-13'),
+    ],
+  })
+
+  const dayOf = (calendar: Calendar, id: string) =>
+    new Date(calendar.scheduledItems.find((entry) => entry.id === id)!.date)
+      .toISOString()
+      .slice(0, 10)
+  const datesFor = (calendar: Calendar, ids: string[]) => ids.map((id) => dayOf(calendar, id))
+
+  const moveHoliday = (calendar: Calendar, shiftByDays: number) =>
+    useScheduleAdjuster().shiftScheduledItemsLocally(calendar, {
+      scheduledItemId: 'holiday',
+      shiftByDays,
+      layerKeys: ['exceptions'],
+    })
+
+  it('bumps a linked item off the new exception date and chain-reflows followers', () => {
+    const shifted = moveHoliday(buildCalendar(), -5) // Mon 3/9 → Wed 3/4
+
+    expect(dayOf(shifted, 'holiday')).toBe('2026-03-04')
+    expect(datesFor(shifted, ['p1', 'p2', 'p3', 'p4', 'p5'])).toEqual([
+      '2026-03-02', '2026-03-03', '2026-03-05', '2026-03-06', '2026-03-09',
+    ])
+  })
+
+  it('moves only the bumped item on an independent layer', () => {
+    const shifted = moveHoliday(buildCalendar(), -6) // → Tue 3/3
+
+    expect(datesFor(shifted, ['n1', 'n2', 'n3'])).toEqual([
+      '2026-03-02', '2026-03-04', '2026-03-04',
+    ])
+  })
+
+  it('leaves layers that ignore global exceptions and other exceptions untouched', () => {
+    const shifted = moveHoliday(buildCalendar(), -5)
+
+    expect(datesFor(shifted, ['f1', 'f2'])).toEqual(['2026-03-04', '2026-03-05'])
+    expect(dayOf(shifted, 'blackout')).toBe('2026-03-13')
+  })
+
+  it('only displaces target layers for a scoped exception', () => {
+    const shifted = moveHoliday(buildCalendar({ holidayTargets: ['notes'] }), -5)
+
+    expect(datesFor(shifted, ['n1', 'n2', 'n3'])).toEqual([
+      '2026-03-02', '2026-03-03', '2026-03-05',
+    ])
+    expect(dayOf(shifted, 'p3')).toBe('2026-03-04')
+  })
+
+  it('keeps stacked same-day linked items together when bumped', () => {
+    const calendar = buildCalendar()
+    calendar.scheduledItems.push(item('p3b', 'plan', 3, '2026-03-04'))
+
+    const shifted = moveHoliday(calendar, -5)
+
+    expect(dayOf(shifted, 'p3')).toBe('2026-03-05')
+    expect(dayOf(shifted, 'p3b')).toBe('2026-03-05')
+  })
+
+  it('keeps a weekend follower one valid day behind instead of jumping years', () => {
+    const calendar = buildCalendar()
+    calendar.scheduledItems.push(item('p6-sat', 'plan', 6, '2026-03-07'))
+
+    const shifted = moveHoliday(calendar, -3) // Mon 3/9 → Fri 3/6
+
+    expect(dayOf(shifted, 'p5')).toBe('2026-03-09')
+    expect(dayOf(shifted, 'p6-sat')).toBe('2026-03-10')
+  })
+
+  it('does not displace anything when the calendar ignores exceptions', () => {
+    const shifted = moveHoliday(buildCalendar({ includeExceptions: false }), -5)
+
+    expect(dayOf(shifted, 'holiday')).toBe('2026-03-04')
+    expect(dayOf(shifted, 'p3')).toBe('2026-03-04')
+  })
+})
+

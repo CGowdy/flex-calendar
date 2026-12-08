@@ -5,6 +5,7 @@ import {
   addScheduledItemSchema,
   calendarIdParamsSchema,
   createCalendarSchema,
+  createLayerSchema,
   shiftScheduledItemsSchema,
   splitScheduledItemSchema,
   unsplitScheduledItemSchema,
@@ -12,8 +13,10 @@ import {
   updateExceptionsSchema,
 } from '../schemas/calendarSchemas.js'
 import {
+  ExceptionLayerRequiredError,
   addScheduledItem,
   createCalendar,
+  createLayer,
   deleteLayer,
   getCalendarById,
   listCalendars,
@@ -23,8 +26,17 @@ import {
   updateCalendar,
   updateExceptions,
 } from '../services/calendarService.js'
+import { DEMO_MAX_LAYERS } from '../demo/writeGuardPolicy.js'
 
-export async function calendarsRoutes(app: FastifyInstance) {
+export type CalendarsRoutesOptions = {
+  /** DEMO_MODE caps layers per calendar at DEMO_MAX_LAYERS. */
+  demoMode?: boolean
+}
+
+export async function calendarsRoutes(
+  app: FastifyInstance,
+  options: CalendarsRoutesOptions = {}
+) {
   app.get('/', async () => {
     return listCalendars()
   })
@@ -55,8 +67,31 @@ export async function calendarsRoutes(app: FastifyInstance) {
     return calendar
   })
 
+  app.post('/:calendarId/layers', async (request, reply) => {
+    const { calendarId } = calendarIdParamsSchema.parse(request.params)
+    const body = createLayerSchema.parse(request.body)
+    const result = await createLayer(calendarId, body, {
+      maxLayers: options.demoMode ? DEMO_MAX_LAYERS : undefined,
+    })
+    switch (result.status) {
+      case 'created':
+        reply.code(201)
+        return result.calendar
+      case 'notFound':
+        throw app.httpErrors.notFound('Calendar not found')
+      case 'duplicateKey':
+        throw app.httpErrors.conflict(`Layer ${body.key} already exists`)
+      case 'layerLimit':
+        return reply.code(403).send({
+          message: `Demo calendars are limited to ${result.maxLayers} layers. Delete a layer to add another.`,
+          code: 'demo_layer_limit_reached',
+          demoMode: true,
+          maxLayers: result.maxLayers,
+        })
+    }
+  })
+
   app.delete('/:calendarId/layers/:layerKey', async (request) => {
-    // DEMO_MODE wipe guard lives in registerDemoWriteGuard (403 before this runs).
     const { calendarId, layerKey } = z
       .object({
         calendarId: z.string().min(1),
@@ -82,10 +117,25 @@ export async function calendarsRoutes(app: FastifyInstance) {
     return calendar
   })
 
-  app.patch('/:calendarId/exceptions', async (request) => {
+  app.patch('/:calendarId/exceptions', async (request, reply) => {
     const { calendarId } = calendarIdParamsSchema.parse(request.params)
     const body = updateExceptionsSchema.parse(request.body)
-    const calendar = await updateExceptions(calendarId, body)
+    let calendar
+    try {
+      // WHY: in DEMO_MODE only the layer-create route may add layers (it enforces the cap).
+      calendar = await updateExceptions(calendarId, body, {
+        requireExistingLayer: options.demoMode,
+      })
+    } catch (error) {
+      if (error instanceof ExceptionLayerRequiredError) {
+        return reply.code(403).send({
+          message: `${error.message}. Exception edits in demo mode must target an existing exception layer.`,
+          code: 'demo_exception_layer_required',
+          demoMode: true,
+        })
+      }
+      throw error
+    }
     if (!calendar) {
       throw app.httpErrors.notFound('Calendar not found')
     }

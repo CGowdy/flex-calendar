@@ -115,6 +115,18 @@ export const updateCalendarSchema = z.object({
 
 export type UpdateCalendarInput = z.infer<typeof updateCalendarSchema>
 
+export const createLayerSchema = z.object({
+  key: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(80),
+  color: z.string().max(32).optional(),
+  description: z.string().max(500).optional(),
+  chainBehavior: chainBehaviorEnum.optional(),
+  kind: layerKindEnum.optional(),
+  respectsGlobalExceptions: z.boolean().optional(),
+})
+
+export type CreateLayerInput = z.infer<typeof createLayerSchema>
+
 // Exceptions CRUD payload
 export const updateExceptionsSchema = z.object({
   addEntries: z.array(exceptionEntrySchema).optional().default([]),

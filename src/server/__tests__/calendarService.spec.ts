@@ -11,6 +11,8 @@ let getCalendarById: typeof import('../services/calendarService.js').getCalendar
 let updateCalendar: typeof import('../services/calendarService.js').updateCalendar
 let updateExceptions: typeof import('../services/calendarService.js').updateExceptions
 let splitScheduledItem: typeof import('../services/calendarService.js').splitScheduledItem
+let addScheduledItem: typeof import('../services/calendarService.js').addScheduledItem
+let createLayer: typeof import('../services/calendarService.js').createLayer
 let CalendarModel: typeof import('../models/calendarModel.js').CalendarModel
 import type { CalendarDTO } from '../types/calendar.js'
 
@@ -30,6 +32,8 @@ beforeAll(async () => {
     updateCalendar,
     updateExceptions,
     splitScheduledItem,
+    addScheduledItem,
+    createLayer,
   } = await import('../services/calendarService.js'))
 
   await connectToDatabase()
@@ -473,6 +477,180 @@ describe('calendarService.shiftScheduledItems exception independence', () => {
     expect(new Date(moved.date).getTime()).toBeGreaterThan(new Date(first.date).getTime())
     expect(new Date(second.date).toISOString()).toBe(new Date(secondBefore.date).toISOString())
     expect(new Date(third.date).toISOString()).toBe(new Date(thirdBefore.date).toISOString())
+  })
+})
+
+describe('calendarService.shiftScheduledItems exception displacement', () => {
+  const dayOf = (cal: CalendarDTO, id: string) =>
+    new Date(cal.scheduledItems.find((item) => item.id === id)!.date)
+      .toISOString()
+      .slice(0, 10)
+  const datesFor = (cal: CalendarDTO, layerKey: string) =>
+    cal.scheduledItems
+      .filter((item) => item.layerKey === layerKey)
+      .sort((a, b) => a.sequenceIndex - b.sequenceIndex)
+      .map((item) => new Date(item.date).toISOString().slice(0, 10))
+
+  async function seed(options: {
+    includeExceptions?: boolean
+    targetLayerKeys?: string[]
+  } = {}) {
+    return createCalendar({
+      name: 'Exception Displacement',
+      startDate: new Date('2026-03-02').toISOString(),
+      includeWeekends: false,
+      includeExceptions: options.includeExceptions ?? true,
+      layers: [
+        {
+          key: 'plan',
+          name: 'Work Plan',
+          chainBehavior: 'linked',
+          kind: 'standard',
+          templateConfig: { mode: 'generated', itemCount: 5, titlePattern: 'Day {n}' },
+        },
+        {
+          key: 'notes',
+          name: 'Notes',
+          chainBehavior: 'independent',
+          kind: 'standard',
+          templateConfig: { mode: 'generated', itemCount: 3, titlePattern: 'Note {n}' },
+        },
+        {
+          key: 'free',
+          name: 'Ignores Global',
+          chainBehavior: 'linked',
+          kind: 'standard',
+          respectsGlobalExceptions: false,
+          templateConfig: { mode: 'generated', itemCount: 3, titlePattern: 'Free {n}' },
+        },
+        {
+          key: 'exceptions',
+          name: 'Exceptions',
+          kind: 'exception',
+          chainBehavior: 'independent',
+          templateConfig: { mode: 'manual' },
+        },
+      ],
+      initialExceptions: [
+        { date: '2026-03-09', title: 'Holiday', targetLayerKeys: options.targetLayerKeys },
+        { date: '2026-03-13', title: 'Blackout' },
+      ],
+    })
+  }
+
+  async function moveHolidayOnto(calendar: CalendarDTO, shiftByDays: number) {
+    const holiday = calendar.scheduledItems.find((item) => item.title === 'Holiday')!
+    await shiftScheduledItems(calendar.id, {
+      scheduledItemId: holiday.id,
+      shiftByDays,
+      layerKeys: ['exceptions'],
+    })
+    const refreshed = await getCalendarById(calendar.id)
+    return { refreshed: refreshed!, holidayId: holiday.id }
+  }
+
+  it('bumps a linked item off the new exception date and chain-reflows followers', async () => {
+    const calendar = await seed()
+    expect(datesFor(calendar, 'plan')).toEqual([
+      '2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06',
+    ])
+
+    // Mon 3/9 → Wed 3/4
+    const { refreshed, holidayId } = await moveHolidayOnto(calendar, -5)
+
+    expect(dayOf(refreshed, holidayId)).toBe('2026-03-04')
+    // 3/4 bumped to 3/5; followers keep 1-day gaps, skip the weekend, and may use the freed 3/9.
+    expect(datesFor(refreshed, 'plan')).toEqual([
+      '2026-03-02', '2026-03-03', '2026-03-05', '2026-03-06', '2026-03-09',
+    ])
+  })
+
+  it('moves only the bumped item on an independent layer', async () => {
+    const calendar = await seed()
+    expect(datesFor(calendar, 'notes')).toEqual(['2026-03-02', '2026-03-03', '2026-03-04'])
+
+    const { refreshed } = await moveHolidayOnto(calendar, -6) // → Tue 3/3
+
+    expect(datesFor(refreshed, 'notes')).toEqual(['2026-03-02', '2026-03-04', '2026-03-04'])
+  })
+
+  it('leaves layers that ignore global exceptions and other exceptions untouched', async () => {
+    const calendar = await seed()
+    const blackoutBefore = calendar.scheduledItems.find((item) => item.title === 'Blackout')!
+
+    const { refreshed } = await moveHolidayOnto(calendar, -5)
+
+    expect(datesFor(refreshed, 'free')).toEqual(datesFor(calendar, 'free'))
+    expect(dayOf(refreshed, blackoutBefore.id)).toBe('2026-03-13')
+  })
+
+  it('only displaces target layers for a scoped exception', async () => {
+    const calendar = await seed({ targetLayerKeys: ['notes'] })
+
+    const { refreshed } = await moveHolidayOnto(calendar, -5) // → Wed 3/4
+
+    expect(datesFor(refreshed, 'notes')).toEqual(['2026-03-02', '2026-03-03', '2026-03-05'])
+    expect(datesFor(refreshed, 'plan')).toEqual(datesFor(calendar, 'plan'))
+  })
+
+  it('keeps a weekend follower one valid day behind instead of jumping years', async () => {
+    const calendar = await seed()
+    const withSaturday = await addScheduledItem(calendar.id, {
+      layerKey: 'plan',
+      date: '2026-03-07T00:00:00.000Z',
+      title: 'Saturday extra',
+    })
+    const saturday = withSaturday!.scheduledItems.find((item) => item.title === 'Saturday extra')!
+
+    const { refreshed } = await moveHolidayOnto(withSaturday!, -3) // Mon 3/9 → Fri 3/6
+
+    expect(datesFor(refreshed, 'plan').slice(-2)).toEqual(['2026-03-09', '2026-03-10'])
+    expect(dayOf(refreshed, saturday.id)).toBe('2026-03-10')
+  })
+
+  it('does not displace anything when the calendar ignores exceptions', async () => {
+    const calendar = await seed({ includeExceptions: false })
+
+    const { refreshed, holidayId } = await moveHolidayOnto(calendar, -5)
+
+    expect(dayOf(refreshed, holidayId)).toBe('2026-03-04')
+    expect(datesFor(refreshed, 'plan')).toEqual(datesFor(calendar, 'plan'))
+  })
+})
+
+describe('calendarService.createLayer', () => {
+  it('treats a layer keyed `exceptions` as an exception layer everywhere', async () => {
+    const calendar = await createCalendar({
+      name: 'Effective Kind',
+      startDate: new Date('2026-03-02').toISOString(),
+      includeWeekends: false,
+      includeExceptions: true,
+      layers: [
+        {
+          key: 'plan',
+          name: 'Plan',
+          chainBehavior: 'linked',
+          kind: 'standard',
+          templateConfig: { mode: 'generated', itemCount: 3, titlePattern: 'Day {n}' },
+        },
+      ],
+    })
+
+    const result = await createLayer(calendar.id, {
+      key: 'exceptions',
+      name: 'Exceptions',
+      kind: 'standard',
+      chainBehavior: 'linked',
+    })
+
+    expect(result.status).toBe('created')
+    const layer =
+      result.status === 'created'
+        ? result.calendar.layers.find((entry) => entry.key === 'exceptions')
+        : undefined
+    expect(layer).toMatchObject({ kind: 'exception', chainBehavior: 'independent' })
+    const stored = await CalendarModel.findById(calendar.id).lean().exec()
+    expect(stored?.layers.find((entry) => entry.key === 'exceptions')?.kind).toBe('exception')
   })
 })
 

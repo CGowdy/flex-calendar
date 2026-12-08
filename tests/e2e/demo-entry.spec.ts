@@ -14,9 +14,9 @@ test('local: landing → View a demo reaches the demo dashboard', async ({ page 
   await page.getByRole('button', { name: /view a demo/i }).first().click()
   await expect(page).toHaveURL(/\/demo/)
 
-  // Without DEMO_MODE seed, demo route may show empty state — still must leave landing.
-  await expect(page.getByText(/portfolio sample|demo calendar unavailable/i).first()).toBeVisible({
-    timeout: 15_000,
-  })
+  // The demo is a browser-local sandbox, so the sample loads without any server seed.
+  await expect(page.getByLabel(/demo guide/i)).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: /^layers$/i })).toBeVisible()
+  await expect(page.getByText('Day 1', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /manage exceptions/i })).toHaveCount(0)
 })

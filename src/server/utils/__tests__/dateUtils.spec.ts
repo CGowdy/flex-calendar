@@ -75,5 +75,19 @@ describe('dateUtils', () => {
     // Adds Mon (Aug 4) as step 1, skips holiday Aug 5, lands on Aug 6
     expect(result.toISOString()).toBe('2025-08-06T00:00:00.000Z')
   })
-})
 
+  it('counts a span ending on a blocked day without running to the guard', () => {
+    const friday = new Date('2026-03-06T00:00:00.000Z')
+    const saturday = new Date('2026-03-07T00:00:00.000Z')
+
+    expect(countValidDaySpan(friday, saturday, false)).toBe(1)
+    expect(
+      countValidDaySpan(
+        new Date('2026-03-04T00:00:00.000Z'),
+        new Date('2026-03-05T00:00:00.000Z'),
+        false,
+        new Set(['2026-03-05'])
+      )
+    ).toBe(1)
+  })
+})
