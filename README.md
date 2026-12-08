@@ -80,7 +80,8 @@ GitHub Actions runs lint, type-check, unit + server tests, and build on pushes/P
 | `bun run build` | Type-check and build both frontend and backend |
 | `bun run build:server` | Compile server TypeScript to `dist/server` |
 | `bun run start:server:bun` | Run compiled Fastify server with Bun |
-| `bun run seed:sample` | Seed MongoDB with a sample Flex Calendar |
+| `bun run seed:sample` | Seed MongoDB with the portfolio sample calendar (~30 items) |
+| `bun run seed:reset` | Recreate the portfolio sample (replace `portfolio-demo` preset) |
 | `bun run test:unit` | Run frontend + backend Vitest suite |
 | `bun run test:server` | Run server-only tests with Node environment |
 | `bun run lint` | ESLint (auto-fix enabled) |
@@ -123,11 +124,19 @@ src/
 
 ## Seeding Data
 
-To insert a starter calendar (helpful for demos/testing):
+To insert the portfolio-ready sample calendar (~30 Mon–Fri linked items, 3 exceptions):
 
 ```bash
 bun run seed:sample
 ```
+
+Reset / recreate that sample:
+
+```bash
+bun run seed:reset
+```
+
+For a public demo host, set `DEMO_MODE=true` so the API seeds on boot, exposes `POST /api/demo/reset`, and soft-blocks layer deletes. `DEMO_SEED_ON_BOOT=true` seeds without enabling those guards.
 
 This uses the same `MONGODB_URI` configured for the API.
 
@@ -138,7 +147,9 @@ See `env.example` for defaults. Key values:
 - `MONGODB_URI` – Mongo connection string (dev: `mongodb://root:example@localhost:27018/flex-calendar?authMechanism=DEFAULT`)  
 - `PORT` / `HOST` – Fastify listener  
 - `CORS_ORIGIN` – Optional in dev (Vite proxy handles same-origin)  
-- `VITE_API_URL` – Optional override when not using the Vite proxy
+- `VITE_API_URL` – Optional override when not using the Vite proxy  
+- `DEMO_MODE` – Portfolio demo: seed on boot, `POST /api/demo/reset`, block layer deletes  
+- `DEMO_SEED_ON_BOOT` – Seed portfolio sample on boot without soft-guards
 
 ## Accessibility & UI Verification
 

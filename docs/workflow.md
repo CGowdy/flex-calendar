@@ -70,11 +70,19 @@ CI-style guidance:
 ## Data and Seeding
 
 - Configure `MONGODB_URI` in `.env`. For ephemeral dev data, set `MONGODB_URI=memory` (spins up an in-memory server for tests; use carefully in dev).
-- Seed sample data:
+- Seed the portfolio sample (~30 Mon–Fri items, 3 exceptions, chain on):
 
 ```bash
 bun run seed:sample
 ```
+
+- Recreate that sample (replaces the `portfolio-demo` preset only):
+
+```bash
+bun run seed:reset
+```
+
+- Public demo boot: set `DEMO_MODE=true` (or `DEMO_SEED_ON_BOOT=true`) so the API ensures the sample on startup. With `DEMO_MODE=true`, `POST /api/demo/reset` wipes calendars and reseeds; layer delete is blocked.
 
 ## Ports and URLs
 
