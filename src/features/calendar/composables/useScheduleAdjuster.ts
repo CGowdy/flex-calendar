@@ -75,7 +75,9 @@ function countValidDaySpan(
   while (guard < 2000) {
     const next = nextSchoolDate(cursor, includeWeekends, holidayDates)
     steps += 1
-    if (normalizeDate(next) === targetKey) {
+    // WHY: an endpoint on a blocked day (e.g. a stored weekend item) is never hit exactly;
+    // stop at the first valid day on/after it instead of running to the guard.
+    if (normalizeDate(next) >= targetKey) {
       return steps
     }
     cursor = addDays(next, 1)

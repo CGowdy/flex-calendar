@@ -715,6 +715,16 @@ describe('useScheduleAdjuster exception displacement', () => {
     expect(dayOf(shifted, 'p3b')).toBe('2026-03-05')
   })
 
+  it('keeps a weekend follower one valid day behind instead of jumping years', () => {
+    const calendar = buildCalendar()
+    calendar.scheduledItems.push(item('p6-sat', 'plan', 6, '2026-03-07'))
+
+    const shifted = moveHoliday(calendar, -3) // Mon 3/9 → Fri 3/6
+
+    expect(dayOf(shifted, 'p5')).toBe('2026-03-09')
+    expect(dayOf(shifted, 'p6-sat')).toBe('2026-03-10')
+  })
+
   it('does not displace anything when the calendar ignores exceptions', () => {
     const shifted = moveHoliday(buildCalendar({ includeExceptions: false }), -5)
 

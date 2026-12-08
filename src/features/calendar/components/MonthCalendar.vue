@@ -399,7 +399,11 @@ function handleDrop(date: Date, ev: DragEvent) {
   dragAndDrop.handleDrop(
     date,
     ev,
-    isDateBlocked,
+    // WHY: exceptions land on the exact day requested (even weekends), so only standard layers are validated.
+    (layerKey, day, weekends) =>
+      layersByKey.value.get(layerKey)?.kind === 'exception'
+        ? false
+        : isDateBlocked(layerKey, day, weekends),
     includeWeekends,
     (payload) => emit('shift-day', payload)
   )

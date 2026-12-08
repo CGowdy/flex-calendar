@@ -122,16 +122,36 @@ describe('demo write guard routes', () => {
     expect(stored?.layers).toHaveLength(3)
   })
 
-  it('rejects a duplicate layer key with 409', async () => {
+  it('rejects a duplicate layer key (even whitespace-padded) with 409', async () => {
     const { calendar } = await ensurePortfolioSample({
       startDate: '2026-03-02T00:00:00.000Z',
     })
-    const dup = await app.inject({
-      method: 'POST',
-      url: `/api/calendars/${calendar.id}/layers`,
-      payload: { key: 'plan', name: 'Plan again' },
+    for (const key of ['plan', ' plan ']) {
+      const dup = await app.inject({
+        method: 'POST',
+        url: `/api/calendars/${calendar.id}/layers`,
+        payload: { key, name: 'Plan again' },
+      })
+      expect(dup.statusCode).toBe(409)
+    }
+  })
+
+  it('blocks exception edits that would implicitly create a layer', async () => {
+    const { calendar } = await ensurePortfolioSample({
+      startDate: '2026-03-02T00:00:00.000Z',
     })
-    expect(dup.statusCode).toBe(409)
+    for (const layerKey of ['brand-new', 'plan']) {
+      const res = await app.inject({
+        method: 'PATCH',
+        url: `/api/calendars/${calendar.id}/exceptions`,
+        payload: { layerKey, addEntries: [{ date: '2026-03-20' }] },
+      })
+      expect(res.statusCode).toBe(403)
+      expect(res.json().code).toBe('demo_exception_layer_required')
+    }
+    const stored = await CalendarModel.findById(calendar.id).lean().exec()
+    expect(stored?.layers.map((layer) => layer.key)).toEqual(['plan', 'exceptions'])
+    expect(stored?.layers.find((layer) => layer.key === 'plan')?.kind).toBe('standard')
   })
 
   it('allows shift and exception edits', async () => {

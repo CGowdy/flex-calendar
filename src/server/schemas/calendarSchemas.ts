@@ -116,7 +116,7 @@ export const updateCalendarSchema = z.object({
 export type UpdateCalendarInput = z.infer<typeof updateCalendarSchema>
 
 export const createLayerSchema = z.object({
-  key: z.string().min(1).max(64),
+  key: z.string().trim().min(1).max(64),
   name: z.string().trim().min(1).max(80),
   color: z.string().max(32).optional(),
   description: z.string().max(500).optional(),

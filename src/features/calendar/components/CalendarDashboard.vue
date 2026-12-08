@@ -3,7 +3,7 @@
 // Context: Calendar creation forced everyone through the setup wizard modal.
 // Decision: Default to an inline quick-add form with an optional wizard entry point.
 // Consequences: Experienced users create calendars faster while the guided flow remains available.
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 
@@ -92,6 +92,8 @@ const hasCalendars = computed(() => calendars.value.length > 0)
 const allowCalendarCreate = computed(() => !isDemoRoute.value && !demoModeEnabled.value)
 /** The demo sandbox and the DEMO_MODE write guard both refuse new events; hide the + / Add Event UX. */
 const allowAddEvent = computed(() => !isDemoRoute.value && !demoModeEnabled.value)
+/** Split/merge are refused by the same backends (sandbox + DEMO_MODE guard). */
+const allowSplit = allowAddEvent
 const allowLayerCreate = computed(
   () =>
     layerLimit.value === null ||
@@ -114,27 +116,35 @@ const addEventDefaults = reactive({
   date: new Date().toISOString().slice(0, 10),
 })
 
-async function bootstrapCalendars() {
+/** Bumped per bootstrap (and on unmount) so a slower earlier run can't switch backends late. */
+let bootstrapRun = 0
+
+async function bootstrapCalendars(run: number) {
+  const isStale = () => run !== bootstrapRun
   demoBootstrapError.value = null
 
   if (isDemoRoute.value) {
     // WHY: each visitor gets an isolated browser-memory sandbox; no shared server writes.
     showQuickAdd.value = false
+    demoModeEnabled.value = false
     await calendarStore.startLocalDemo()
     return
   }
 
   let serverLayerLimit: number | null = null
+  let serverDemoMode = false
   try {
     const status = await fetchDemoStatus()
-    demoModeEnabled.value = status.demoMode
+    serverDemoMode = status.demoMode
     serverLayerLimit = status.demoMode ? (status.writeGuard.maxLayers ?? null) : null
   } catch {
     // Demo status is optional outside public hosts; fall back to list selection.
-    demoModeEnabled.value = false
   }
+  if (isStale()) return
+  demoModeEnabled.value = serverDemoMode
   calendarStore.switchToRemoteBackend({ layerLimit: serverLayerLimit })
   await calendarStore.loadCalendars({ force: true })
+  if (isStale()) return
 
   if (calendars.value.length > 0) {
     const firstCalendar = calendars.value[0]
@@ -147,13 +157,22 @@ async function bootstrapCalendars() {
   }
 }
 
-onMounted(async () => {
+async function runBootstrap() {
+  const run = ++bootstrapRun
   try {
-    await bootstrapCalendars()
+    await bootstrapCalendars(run)
   } catch (error) {
+    if (run !== bootstrapRun) return
     demoBootstrapError.value =
       error instanceof Error ? error.message : 'Failed to load calendars'
   }
+}
+
+onMounted(runBootstrap)
+// WHY: /demo and /app share this component, so the router reuses it instead of remounting.
+watch(isDemoRoute, () => void runBootstrap())
+onUnmounted(() => {
+  bootstrapRun += 1
 })
 
 watch(
@@ -653,6 +672,7 @@ function closeAddEventModal() {
       :day="selectedDay"
       :linked-layer-keys="linkedLayerKeys"
       :busy="isBusy || shiftInProgress"
+      :allow-split="allowSplit"
       @close="showDayDrawer = false"
       @shift="handleShiftCalendar"
       @split="handleSplitEvent"

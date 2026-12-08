@@ -13,6 +13,7 @@ import {
   updateExceptionsSchema,
 } from '../schemas/calendarSchemas.js'
 import {
+  ExceptionLayerRequiredError,
   addScheduledItem,
   createCalendar,
   createLayer,
@@ -116,10 +117,25 @@ export async function calendarsRoutes(
     return calendar
   })
 
-  app.patch('/:calendarId/exceptions', async (request) => {
+  app.patch('/:calendarId/exceptions', async (request, reply) => {
     const { calendarId } = calendarIdParamsSchema.parse(request.params)
     const body = updateExceptionsSchema.parse(request.body)
-    const calendar = await updateExceptions(calendarId, body)
+    let calendar
+    try {
+      // WHY: in DEMO_MODE only the layer-create route may add layers (it enforces the cap).
+      calendar = await updateExceptions(calendarId, body, {
+        requireExistingLayer: options.demoMode,
+      })
+    } catch (error) {
+      if (error instanceof ExceptionLayerRequiredError) {
+        return reply.code(403).send({
+          message: `${error.message}. Exception edits in demo mode must target an existing exception layer.`,
+          code: 'demo_exception_layer_required',
+          demoMode: true,
+        })
+      }
+      throw error
+    }
     if (!calendar) {
       throw app.httpErrors.notFound('Calendar not found')
     }

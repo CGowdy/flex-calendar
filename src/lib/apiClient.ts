@@ -44,9 +44,13 @@ export async function apiFetch<T>(
       details = await response.text()
     }
 
+    const serverMessage =
+      details && typeof (details as { message?: unknown }).message === 'string'
+        ? (details as { message: string }).message
+        : null
     throw new ApiError(
       response.status,
-      response.statusText || 'Request failed',
+      serverMessage || response.statusText || 'Request failed',
       details
     )
   }
