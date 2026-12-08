@@ -91,4 +91,26 @@ describe('useCalendarStore layer settings', () => {
     await store.persistLayerChainBehavior('exceptions', 'linked')
     expect(updateCalendarMeta).not.toHaveBeenCalled()
   })
+
+  it('updates and persists layer color', async () => {
+    const store = useCalendarStore()
+    store.activeCalendar = { ...sampleCalendar }
+    store.activeCalendarId = sampleCalendar.id
+    vi.mocked(updateCalendarMeta).mockResolvedValue({
+      ...sampleCalendar,
+      layers: sampleCalendar.layers.map((layer) =>
+        layer.key === 'plan' ? { ...layer, color: '#ef4444' } : layer
+      ),
+    })
+
+    store.updateLayerColor('plan', '#ef4444')
+    expect(
+      store.activeCalendar?.layers.find((layer) => layer.key === 'plan')?.color
+    ).toBe('#ef4444')
+
+    await store.persistLayerColor('plan', '#ef4444')
+    expect(updateCalendarMeta).toHaveBeenCalledWith('cal-1', {
+      layers: [{ key: 'plan', color: '#ef4444' }],
+    })
+  })
 })

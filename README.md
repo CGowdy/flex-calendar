@@ -94,14 +94,29 @@ GitHub Actions runs lint, type-check, unit + server tests, and build on pushes/P
 
 Playwright CT config lives in `playwright-ct.config.ts`. Tests are placed under `__ct__` folders and named `*.ct.spec.ts`. Example added for `SetupWizard.vue`.
 
+### End-to-end (Playwright)
+
+- **Default (preferred):** local stack — `bun run test:e2e` spins Vite on `:5174` plus the in-memory API from `tests/e2e/global-setup.ts`. Fastest feedback; this is what you should use day to day.
+- **Optional live demo smoke:** against the public portfolio host only when you opt in. CI does **not** set these env vars.
+
+```bash
+bun run test:e2e                 # local chromium-local project only
+bun run test:e2e:live            # optional: production demo only
+E2E_LIVE_DEMO=1 bun run test:e2e # local + optional live project in one run
+E2E_LIVE_DEMO_URL=https://flex-calendar-ecru.vercel.app bun run test:e2e:live
+```
+
 ## Testing
 
+- Prefer co-located Vitest + Vue Testing Library for calendar behavior (chain reflow, exception independence, layer settings, demo entry).  
 - Frontend and composable tests live alongside features under `src/features/**/__tests__`.  
 - Backend service tests live in `src/server/__tests__` and use `mongodb-memory-server` to avoid external dependencies.
+- Playwright e2e stays selective: local smokes by default; live demo is an optional extra.
 
 ```bash
 bun run test:unit    # all tests
 bun run test:server  # server-focused tests only
+bun run test:e2e     # local Playwright smokes
 ```
 
 ## Project Structure Highlights

@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test'
 
-test('homepage renders and wizard opens', async ({ page }) => {
-  await page.goto('/')
+test('app shell renders and wizard opens', async ({ page }) => {
+  // `/` is the marketing landing; calendar chrome lives under `/app`.
+  await page.goto('/app')
   await expect(page.getByRole('heading', { name: /Flex Calendar/i })).toBeVisible()
 
   // Button should open Setup Wizard

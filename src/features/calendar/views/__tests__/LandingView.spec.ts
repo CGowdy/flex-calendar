@@ -49,4 +49,13 @@ describe('LandingView', () => {
     await user.click(screen.getAllByRole('button', { name: /view a demo/i })[0]!)
     expect(push).toHaveBeenCalledWith({ name: 'demo' })
   })
+
+  it('surfaces chain reflow, exception skip, and flexible layers capabilities', () => {
+    render(LandingView)
+
+    expect(screen.getByRole('heading', { name: /chain reflow/i })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /exception skip/i })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /flexible layers/i })).toBeTruthy()
+    expect(screen.getByText(/portfolio sample/i)).toBeTruthy()
+  })
 })
