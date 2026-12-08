@@ -391,6 +391,16 @@ export interface UpdateCalendarRequest {
   includeExceptions?: boolean
 }
 
+/** Request payload for `POST /calendars/:id/layers` (create-only). */
+export interface CreateLayerRequest {
+  key: string
+  name: string
+  color?: string
+  description?: string
+  chainBehavior?: ChainBehavior
+  kind?: LayerKind
+}
+
 /**
  * Request payload to add/remove exception dates for a calendar.
  *

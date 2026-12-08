@@ -1,18 +1,25 @@
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 
 import {
   createCalendar,
+  createLayer,
   fetchCalendarById,
   fetchCalendars,
-  createScheduledItem as apiCreateScheduledItem,
-  deleteLayer as apiDeleteLayer,
+  createScheduledItem,
+  deleteLayer,
   shiftScheduledItems,
   updateCalendarMeta,
-  updateExceptions as apiUpdateExceptions,
-  splitScheduledItem as apiSplitScheduledItem,
-  unsplitScheduledItem as apiUnsplitScheduledItem,
+  updateExceptions,
+  splitScheduledItem,
+  unsplitScheduledItem,
 } from '@api/calendarApi'
+import type { CalendarBackend } from '@api/calendarBackend'
+import {
+  LOCAL_DEMO_CALENDAR_ID,
+  LOCAL_DEMO_MAX_LAYERS,
+  createLocalDemoBackend,
+} from '../demo/localDemoBackend'
 import type {
   Calendar,
   ScheduledItem,
@@ -30,6 +37,20 @@ interface LoadOptions {
   force?: boolean
 }
 
+const remoteBackend: CalendarBackend = {
+  fetchCalendars,
+  fetchCalendarById,
+  createCalendar,
+  shiftScheduledItems,
+  updateCalendarMeta,
+  createLayer,
+  deleteLayer,
+  updateExceptions,
+  splitScheduledItem,
+  unsplitScheduledItem,
+  createScheduledItem,
+}
+
 export const useCalendarStore = defineStore('calendar', () => {
   const calendars = ref<CalendarSummary[]>([])
   const calendarsLoaded = ref(false)
@@ -37,8 +58,40 @@ export const useCalendarStore = defineStore('calendar', () => {
   const activeCalendar = ref<Calendar | null>(null)
   const isLoading = ref(false)
   const errorMessage = ref<string | null>(null)
+  const backend = shallowRef<CalendarBackend>(remoteBackend)
+  const isLocalDemo = ref(false)
+  /** Max layers per calendar, or null when unlimited (set by the demo sandbox / DEMO_MODE). */
+  const layerLimit = ref<number | null>(null)
 
   const adjuster = useScheduleAdjuster()
+
+  function resetCalendarState(): void {
+    calendars.value = []
+    calendarsLoaded.value = false
+    activeCalendarId.value = null
+    activeCalendar.value = null
+    hiddenLayerKeys.value = new Set()
+    errorMessage.value = null
+  }
+
+  /** Swap in a fresh browser-memory sandbox (also used by Reset demo). */
+  async function startLocalDemo(): Promise<Calendar> {
+    backend.value = createLocalDemoBackend()
+    isLocalDemo.value = true
+    layerLimit.value = LOCAL_DEMO_MAX_LAYERS
+    resetCalendarState()
+    await loadCalendars({ force: true })
+    return loadCalendar(LOCAL_DEMO_CALENDAR_ID, { force: true })
+  }
+
+  function switchToRemoteBackend(options: { layerLimit?: number | null } = {}): void {
+    if (isLocalDemo.value) {
+      backend.value = remoteBackend
+      isLocalDemo.value = false
+      resetCalendarState()
+    }
+    layerLimit.value = options.layerLimit ?? null
+  }
 
   const linkedLayerKeys = computed(() =>
     activeCalendar.value
@@ -105,7 +158,7 @@ export const useCalendarStore = defineStore('calendar', () => {
   async function persistLayerColor(key: string, color: string): Promise<void> {
     if (!activeCalendar.value || !activeCalendarId.value) return
     try {
-      const updated = await updateCalendarMeta(activeCalendarId.value, {
+      const updated = await backend.value.updateCalendarMeta(activeCalendarId.value, {
         layers: [{ key, color }],
       })
       activeCalendar.value = updated
@@ -129,7 +182,7 @@ export const useCalendarStore = defineStore('calendar', () => {
       return
     }
     try {
-      const updated = await updateCalendarMeta(activeCalendarId.value, {
+      const updated = await backend.value.updateCalendarMeta(activeCalendarId.value, {
         layers: [{ key, chainBehavior }],
       })
       activeCalendar.value = updated
@@ -200,7 +253,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      calendars.value = await fetchCalendars()
+      calendars.value = await backend.value.fetchCalendars()
       calendarsLoaded.value = true
     } catch (error) {
       errorMessage.value =
@@ -226,7 +279,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      const calendar = await fetchCalendarById(calendarId)
+      const calendar = await backend.value.fetchCalendarById(calendarId)
       activeCalendarId.value = calendarId
       activeCalendar.value = calendar
       if (!calendars.value.some((summary) => summary.id === calendarId)) {
@@ -248,7 +301,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      const calendar = await createCalendar(payload)
+      const calendar = await backend.value.createCalendar(payload)
       calendars.value = [...calendars.value, calendar]
       activeCalendarId.value = calendar.id
       activeCalendar.value = calendar
@@ -277,21 +330,21 @@ export const useCalendarStore = defineStore('calendar', () => {
       throw new Error('Layer name is required')
     }
 
-    const key = generateLayerKey(trimmedName)
-    const patch = {
-      layers: [
-        {
-          key,
-          name: trimmedName,
-          color: options.color ?? '#64748b',
-          description: '',
-          chainBehavior: options.chainBehavior ?? 'linked',
-          kind: options.kind ?? 'standard',
-        },
-      ],
+    if (layerLimit.value !== null && activeCalendar.value.layers.length >= layerLimit.value) {
+      throw new Error(
+        `This demo is limited to ${layerLimit.value} layers. Delete a layer to add another.`
+      )
     }
 
-    const updated = await updateCalendarMeta(activeCalendarId.value, patch)
+    const key = generateLayerKey(trimmedName)
+    const updated = await backend.value.createLayer(activeCalendarId.value, {
+      key,
+      name: trimmedName,
+      color: options.color ?? '#64748b',
+      description: '',
+      chainBehavior: options.chainBehavior ?? 'linked',
+      kind: options.kind ?? 'standard',
+    })
     activeCalendar.value = updated
     calendars.value = calendars.value.map((summary) =>
       summary.id === updated.id ? updated : summary
@@ -307,7 +360,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      const updated = await apiDeleteLayer(activeCalendarId.value, layerKey)
+      const updated = await backend.value.deleteLayer(activeCalendarId.value, layerKey)
       activeCalendar.value = updated
       calendars.value = calendars.value.map((summary) =>
         summary.id === updated.id ? updated : summary
@@ -358,7 +411,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     )
 
     try {
-      const updatedCalendar = await shiftScheduledItems(
+      const updatedCalendar = await backend.value.shiftScheduledItems(
         activeCalendarId.value,
         shiftOptions
       )
@@ -384,7 +437,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      const updated = await apiUpdateExceptions(activeCalendarId.value, payload)
+      const updated = await backend.value.updateExceptions(activeCalendarId.value, payload)
       activeCalendar.value = updated
       calendars.value = calendars.value.map((summary) =>
         summary.id === updated.id ? updated : summary
@@ -408,7 +461,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      const updated = await apiSplitScheduledItem(activeCalendarId.value, payload)
+      const updated = await backend.value.splitScheduledItem(activeCalendarId.value, payload)
       activeCalendar.value = updated
       calendars.value = calendars.value.map((summary) =>
         summary.id === updated.id ? updated : summary
@@ -432,7 +485,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      const updated = await apiCreateScheduledItem(activeCalendarId.value, payload)
+      const updated = await backend.value.createScheduledItem(activeCalendarId.value, payload)
       activeCalendar.value = updated
       calendars.value = calendars.value.map((summary) =>
         summary.id === updated.id ? updated : summary
@@ -456,7 +509,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     isLoading.value = true
     errorMessage.value = null
     try {
-      const updated = await apiUnsplitScheduledItem(activeCalendarId.value, payload)
+      const updated = await backend.value.unsplitScheduledItem(activeCalendarId.value, payload)
       activeCalendar.value = updated
       calendars.value = calendars.value.map((summary) =>
         summary.id === updated.id ? updated : summary
@@ -478,6 +531,10 @@ export const useCalendarStore = defineStore('calendar', () => {
     activeCalendar,
     isLoading,
     errorMessage,
+    isLocalDemo,
+    layerLimit,
+    startLocalDemo,
+    switchToRemoteBackend,
     linkedLayerKeys,
     visibleLayerKeys,
     scheduledItemsByLayer,

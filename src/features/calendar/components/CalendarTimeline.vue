@@ -18,9 +18,12 @@ const props = withDefaults(
     selectedDayId: string | null
     viewDate: Date
     allowLayerCreate?: boolean
+    /** Shown instead of the + control when layer create is blocked (e.g. demo layer cap). */
+    layerLimitMessage?: string | null
   }>(),
   {
     allowLayerCreate: true,
+    layerLimitMessage: null,
   }
 )
 const emit = defineEmits<{
@@ -217,9 +220,9 @@ function formatDate(date: Date | null): string {
         <p
           v-else
           class="text-xs text-slate-500 dark:text-slate-400"
-          title="Layer create is disabled in the public demo"
+          role="status"
         >
-          Demo: layers locked
+          {{ layerLimitMessage ?? 'Layer create is unavailable.' }}
         </p>
       </div>
       <ul class="space-y-2">
@@ -273,7 +276,7 @@ function formatDate(date: Date | null): string {
               @change="(e) => { const v = (e.target as HTMLInputElement).value; store.persistLayerColor(layer.key, v) }"
             />
             <button
-              v-if="allowLayerCreate && calendar.layers.length > 1"
+              v-if="calendar.layers.length > 1"
               type="button"
               class="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 transition hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-700 dark:hover:text-red-400"
               :disabled="deletingLayerKey === layer.key || store.isLoading"

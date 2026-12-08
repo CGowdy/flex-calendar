@@ -3,6 +3,7 @@ import type {
   Calendar,
   CalendarSummary,
   CreateCalendarRequest,
+  CreateLayerRequest,
   ShiftScheduledItemsRequest,
   UpdateCalendarRequest,
   SplitScheduledItemRequest,
@@ -85,6 +86,16 @@ export async function createScheduledItem(
   payload: CreateScheduledItemRequest
 ): Promise<Calendar> {
   return apiFetch<Calendar>(`/calendars/${calendarId}/events`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function createLayer(
+  calendarId: string,
+  payload: CreateLayerRequest
+): Promise<Calendar> {
+  return apiFetch<Calendar>(`/calendars/${calendarId}/layers`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
