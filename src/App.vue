@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
+
+const REPO_URL = 'https://github.com/CGowdy/flex-calendar'
+const route = useRoute()
+const isDemo = computed(() => route.meta.demo === true)
+const isLanding = computed(() => route.meta.entry === true)
 </script>
 
 <template>
@@ -10,9 +16,23 @@ import { RouterLink, RouterView } from 'vue-router'
       </RouterLink>
 
       <nav class="header-nav">
+        <RouterLink
+          v-if="isDemo"
+          to="/"
+          class="nav-link"
+        >
+          Exit demo
+        </RouterLink>
+        <RouterLink
+          v-else-if="!isLanding"
+          to="/"
+          class="nav-link"
+        >
+          Home
+        </RouterLink>
         <a
           class="nav-link"
-          href="https://github.com"
+          :href="REPO_URL"
           target="_blank"
           rel="noreferrer"
         >

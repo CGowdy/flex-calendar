@@ -225,7 +225,7 @@ export interface Calendar {
  */
 export type CalendarSummary = Pick<
   Calendar,
-  'id' | 'name' | 'startDate' | 'layers'
+  'id' | 'name' | 'presetKey' | 'startDate' | 'layers'
 >
 
 /**

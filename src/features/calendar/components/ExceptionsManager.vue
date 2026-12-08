@@ -182,11 +182,9 @@ async function handleRemove(entryId: string, layerKey: string) {
   >
     <EmptyState
       v-if="exceptionLayers.length === 0"
-      title="No exception layers available."
-    >
-      Add a layer with kind <strong>exception</strong> in the setup wizard or calendar
-      settings to start tracking blocked dates.
-    </EmptyState>
+      title="No exception layer on this calendar"
+      description="Add a layer with kind exception (setup wizard or calendar settings) to track holidays and blackout dates."
+    />
 
     <div v-else class="grid gap-6 md:grid-cols-[minmax(320px,360px)_1fr]">
       <div class="space-y-4">

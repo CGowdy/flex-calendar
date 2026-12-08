@@ -83,6 +83,7 @@ bun run seed:reset
 ```
 
 - Public demo boot: set `DEMO_MODE=true` (or `DEMO_SEED_ON_BOOT=true`) so the API ensures the sample on startup. With `DEMO_MODE=true`, `POST /api/demo/reset` wipes calendars and reseeds; layer delete is blocked.
+- Portfolio walkthrough: open `/` → **View a demo** → `/demo` loads Portfolio Sample with a short in-app guide (DnD reflow, exceptions, reset). Sign-in remains a landing placeholder until auth ships.
 
 ## Ports and URLs
 

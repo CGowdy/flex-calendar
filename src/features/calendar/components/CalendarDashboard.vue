@@ -5,8 +5,11 @@
 // Consequences: Experienced users create calendars faster while the guided flow remains available.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
 
 import { useCalendarStore } from '@stores/useCalendarStore'
+import { fetchDemoStatus, resetDemo } from '@api/demoApi'
+import { pickPortfolioSampleId } from '../demo/pickPortfolioSample'
 import SetupWizard from './SetupWizard.vue'
 import CalendarTimeline from './CalendarTimeline.vue'
 import DraggableCalendarGrid from './DraggableCalendarGrid.vue'
@@ -17,6 +20,7 @@ import ExceptionsManager from './ExceptionsManager.vue'
 import DayDetailDrawer from './DayDetailDrawer.vue'
 import AddEventModal from './AddEventModal.vue'
 import CalendarQuickAddForm from './CalendarQuickAddForm.vue'
+import DemoGuideBanner from './DemoGuideBanner.vue'
 import PrintView from './PrintView.vue'
 import ErrorMessage from './ui/ErrorMessage.vue'
 import CalendarSelector from './ui/CalendarSelector.vue'
@@ -32,6 +36,7 @@ import type {
   ShiftScheduledItemsRequest,
 } from '@/features/calendar/types/calendar'
 
+const route = useRoute()
 const calendarStore = useCalendarStore()
 const {
   calendars,
@@ -42,6 +47,11 @@ const {
   visibleLayerKeys,
   linkedLayerKeys,
 } = storeToRefs(calendarStore)
+
+const isDemoRoute = computed(() => route.meta.demo === true)
+const demoModeEnabled = ref(false)
+const isResettingDemo = ref(false)
+const demoBootstrapError = ref<string | null>(null)
 
 const showSetupWizard = ref(false)
 const showQuickAdd = ref(false)
@@ -81,17 +91,47 @@ if (typeof window !== 'undefined') {
 
 
 const hasCalendars = computed(() => calendars.value.length > 0)
+const allowCalendarCreate = computed(() => !isDemoRoute.value && !demoModeEnabled.value)
 const isBusy = computed(
   () =>
-    isLoading.value || isSubmitting.value || shiftInProgress.value
+    isLoading.value ||
+    isSubmitting.value ||
+    shiftInProgress.value ||
+    isResettingDemo.value
 )
 
 const addEventDefaults = reactive({
   date: new Date().toISOString().slice(0, 10),
 })
 
-onMounted(async () => {
-  await calendarStore.loadCalendars()
+async function bootstrapCalendars() {
+  demoBootstrapError.value = null
+  await calendarStore.loadCalendars({ force: true })
+
+  let preferredId: string | null = null
+  try {
+    const status = await fetchDemoStatus()
+    demoModeEnabled.value = status.demoMode
+    preferredId = status.calendarId
+  } catch {
+    // Demo status is optional outside public hosts; fall back to list selection.
+    demoModeEnabled.value = false
+  }
+
+  if (isDemoRoute.value) {
+    const sampleId = pickPortfolioSampleId(calendars.value, preferredId)
+    if (sampleId) {
+      await calendarStore.loadCalendar(sampleId)
+      showQuickAdd.value = false
+      return
+    }
+
+    demoBootstrapError.value =
+      'Portfolio Sample is not available yet. Use Reset demo if this host has DEMO_MODE enabled.'
+    showQuickAdd.value = false
+    return
+  }
+
   if (calendars.value.length > 0) {
     const firstCalendar = calendars.value[0]
     if (firstCalendar) {
@@ -99,14 +139,23 @@ onMounted(async () => {
     }
     showQuickAdd.value = false
   } else {
-    showQuickAdd.value = true
+    showQuickAdd.value = allowCalendarCreate.value
+  }
+}
+
+onMounted(async () => {
+  try {
+    await bootstrapCalendars()
+  } catch (error) {
+    demoBootstrapError.value =
+      error instanceof Error ? error.message : 'Failed to load calendars'
   }
 })
 
 watch(
   calendars,
   (next) => {
-    if (next.length === 0) {
+    if (next.length === 0 && allowCalendarCreate.value) {
       showQuickAdd.value = true
     }
   },
@@ -133,9 +182,31 @@ watch(
 )
 
 function openSetupWizard() {
+  if (!allowCalendarCreate.value) {
+    return
+  }
   showQuickAdd.value = false
   showInlineCreate.value = false
   showSetupWizard.value = true
+}
+
+async function handleResetDemo() {
+  if (!demoModeEnabled.value || isResettingDemo.value) {
+    return
+  }
+  isResettingDemo.value = true
+  demoBootstrapError.value = null
+  try {
+    const { calendar } = await resetDemo()
+    await calendarStore.loadCalendars({ force: true })
+    await calendarStore.loadCalendar(calendar.id, { force: true })
+    showQuickAdd.value = false
+  } catch (error) {
+    demoBootstrapError.value =
+      error instanceof Error ? error.message : 'Failed to reset demo'
+  } finally {
+    isResettingDemo.value = false
+  }
 }
 
 function closeSetupWizard() {
@@ -157,6 +228,9 @@ function closeQuickAdd() {
 }
 
 function handleCalendarCreate() {
+  if (!allowCalendarCreate.value) {
+    return
+  }
   showSetupWizard.value = false
   showQuickAdd.value = false
   inlineCalendarName.value = ''
@@ -289,7 +363,7 @@ async function handleSplitEvent(payload: { scheduledItemId: string; parts: numbe
 }
 
 function handleRequestAddEvent(dateIso?: string) {
-  if (!selectedCalendar.value) return
+  if (!allowCalendarCreate.value || !selectedCalendar.value) return
   const targetDate =
     dateIso ??
     (viewDate.value
@@ -335,9 +409,16 @@ function closeAddEventModal() {
   <div class="flex w-full flex-col gap-6 print:hidden">
     <section class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Flex Calendar</h1>
+        <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">
+          {{ isDemoRoute ? 'Portfolio Sample' : 'Flex Calendar' }}
+        </h1>
         <p class="mt-1 max-w-2xl text-base text-slate-600 dark:text-slate-300">
-          Adjust chainable schedules, track exceptions, and keep every layer in sync.
+          <template v-if="isDemoRoute">
+            Public demo of chain reflow—drag items, skip exceptions, reset anytime.
+          </template>
+          <template v-else>
+            Adjust chainable schedules, track exceptions, and keep every layer in sync.
+          </template>
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
@@ -346,15 +427,33 @@ function closeAddEventModal() {
           :calendars="calendars"
           :selected-id="activeCalendarId"
           :disabled="isBusy"
+          :allow-create="allowCalendarCreate"
           @update:selected-id="(id) => handleCalendarSelect(id)"
           @create="handleCalendarCreate"
         />
 
-        <Button variant="secondary" :disabled="isBusy" @click="openSetupWizard">
+        <Button
+          v-if="allowCalendarCreate"
+          variant="secondary"
+          :disabled="isBusy"
+          @click="openSetupWizard"
+        >
           Use Setup Wizard
         </Button>
       </div>
     </section>
+
+    <DemoGuideBanner
+      v-if="isDemoRoute && selectedCalendar"
+      :can-reset="demoModeEnabled"
+      :resetting="isResettingDemo"
+      @reset="handleResetDemo"
+    />
+
+    <ErrorMessage
+      v-if="demoBootstrapError"
+      :message="demoBootstrapError"
+    />
 
     <Card
       v-if="showInlineCreate"
@@ -420,7 +519,12 @@ function closeAddEventModal() {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <ViewModeSelector v-model="viewMode" />
           <div class="flex flex-wrap gap-2">
-            <Button variant="secondary" :disabled="isBusy || !selectedCalendar" @click="handleRequestAddEvent()">
+            <Button
+              v-if="allowCalendarCreate"
+              variant="secondary"
+              :disabled="isBusy || !selectedCalendar"
+              @click="handleRequestAddEvent()"
+            >
               Add Event
             </Button>
             <Button variant="secondary" :disabled="isBusy" @click="openExceptionsManager">
@@ -499,16 +603,31 @@ function closeAddEventModal() {
 
     <EmptyState
       v-else-if="!isLoading"
-      description="Start by creating your first calendar. Use quick add for defaults or the setup wizard if you want the guided experience."
+      :title="isDemoRoute ? 'Demo calendar unavailable' : 'No calendar selected'"
+      :description="
+        isDemoRoute
+          ? 'The Portfolio Sample could not be loaded. Reset the demo if DEMO_MODE is enabled on this host, or go back to the landing page.'
+          : 'Create a calendar to start planning, or open the setup wizard for a guided first calendar.'
+      "
     >
       <template #action>
         <div class="flex flex-wrap justify-center gap-3">
-          <Button variant="primary" :disabled="isBusy" @click="openQuickAdd">
-            Open Quick Add
+          <Button
+            v-if="isDemoRoute && demoModeEnabled"
+            variant="primary"
+            :disabled="isBusy"
+            @click="handleResetDemo"
+          >
+            Reset demo
           </Button>
-          <Button variant="secondary" :disabled="isBusy" @click="openSetupWizard">
-            Use Setup Wizard
-          </Button>
+          <template v-else-if="allowCalendarCreate">
+            <Button variant="primary" :disabled="isBusy" @click="openQuickAdd">
+              Open Quick Add
+            </Button>
+            <Button variant="secondary" :disabled="isBusy" @click="openSetupWizard">
+              Use Setup Wizard
+            </Button>
+          </template>
         </div>
       </template>
     </EmptyState>
