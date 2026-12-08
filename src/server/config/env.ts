@@ -28,10 +28,10 @@ const envSchema = z.object({
    * Portfolio / public demo mode:
    * - seed portfolio sample on API boot
    * - enable POST /api/demo/reset
-   * - soft-guard destructive layer deletes
+   * - public write guard (block wipe/create spam; allow DnD + exceptions; rate-limit reset)
    */
   DEMO_MODE: booleanFlag(false),
-  /** Seed portfolio sample on boot without enabling soft-guards / public reset. */
+  /** Seed portfolio sample on boot without enabling write guards / public reset. */
   DEMO_SEED_ON_BOOT: booleanFlag(false),
 })
 
