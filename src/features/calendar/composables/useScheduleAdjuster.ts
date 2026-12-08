@@ -4,6 +4,7 @@ import type {
   CalendarLayer,
   ShiftScheduledItemsRequest,
 } from '../types/calendar'
+import { isExceptionLayer } from '../utils/isExceptionLayer'
 import { buildExceptionLookup, type ExceptionLookup } from './useExceptionLookup'
 
 function addDays(date: Date, days: number): Date {
@@ -156,7 +157,7 @@ function toEffectiveLayerKeys(
 
 function layerAllowsChain(layer: CalendarLayer | undefined): boolean {
   if (!layer) return false
-  if (layer.kind === 'exception') return false
+  if (isExceptionLayer(layer)) return false
   return layer.chainBehavior === 'linked'
 }
 
@@ -179,7 +180,7 @@ function displaceItemsBlockedByException(
   const nextDates = new Map<string, Date>()
 
   for (const layer of calendar.layers) {
-    if (layer.kind === 'exception') continue
+    if (isExceptionLayer(layer)) continue
     const respectsGlobal = layer.respectsGlobalExceptions !== false
     const appliesToLayer = targets ? targets.has(layer.key) : respectsGlobal
     if (!appliesToLayer) continue
@@ -270,7 +271,7 @@ export function useScheduleAdjuster() {
     const exceptionLookup = buildExceptionLookup(workingCopy)
 
     const targetLayer = workingCopy.layers.find((l) => l.key === targetItem.layerKey)
-    const targetIsExceptionLayer = targetLayer?.kind === 'exception'
+    const targetIsExceptionLayer = isExceptionLayer(targetLayer)
     const targetBlockedDates =
       !targetIsExceptionLayer && workingCopy.includeExceptions && targetLayer
         ? getBlockedDatesForLayer(

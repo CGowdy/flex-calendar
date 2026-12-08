@@ -1,5 +1,6 @@
 import { computed, type ComputedRef } from 'vue'
 import type { Calendar } from '@/features/calendar/types/calendar'
+import { isExceptionLayer } from '@/features/calendar/utils/isExceptionLayer'
 import { dayKey, isWeekendDay } from './useDateUtils'
 
 export type ExceptionLookup = {
@@ -17,7 +18,7 @@ export function buildExceptionLookup(calendar: Calendar): ExceptionLookup {
   }
   for (const item of calendar.scheduledItems) {
     const layer = calendar.layers.find((entry) => entry.key === item.layerKey)
-    if (!layer || layer.kind !== 'exception') continue
+    if (!isExceptionLayer(layer)) continue
     const iso = dayKey(new Date(item.date))
     const targets =
       item.targetLayerKeys && item.targetLayerKeys.length > 0 ? item.targetLayerKeys : null

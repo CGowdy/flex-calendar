@@ -154,7 +154,7 @@ describe('demo write guard routes', () => {
     expect(stored?.layers.find((layer) => layer.key === 'plan')?.kind).toBe('standard')
   })
 
-  it('allows shift and exception edits', async () => {
+  it('allows shift, exception edits, and layer settings updates', async () => {
     const { calendar } = await ensurePortfolioSample({
       startDate: '2026-03-02T00:00:00.000Z',
     })
@@ -181,6 +181,22 @@ describe('demo write guard routes', () => {
       },
     })
     expect(exceptions.statusCode).toBe(200)
+
+    const layerSettings = await app.inject({
+      method: 'PATCH',
+      url: `/api/calendars/${calendar.id}`,
+      payload: {
+        layers: [{ key: 'plan', color: '#ef4444', chainBehavior: 'independent' }],
+      },
+    })
+    expect(layerSettings.statusCode).toBe(200)
+    const planLayer = layerSettings
+      .json()
+      .layers.find((layer: { key: string }) => layer.key === 'plan')
+    expect(planLayer).toMatchObject({
+      color: '#ef4444',
+      chainBehavior: 'independent',
+    })
   })
 
   it('rate-limits demo reset after the window max', async () => {
@@ -208,7 +224,9 @@ describe('demo write guard routes', () => {
     expect(body.writeGuard.allowed).toContain('shift')
     expect(body.writeGuard.allowed).toContain('createLayer')
     expect(body.writeGuard.allowed).toContain('deleteLayer')
+    expect(body.writeGuard.allowed).toContain('updateLayerSettings')
     expect(body.writeGuard.forbidden).toContain('createCalendar')
+    expect(body.writeGuard.forbidden).not.toContain('updateCalendar')
     expect(body.writeGuard.maxLayers).toBe(3)
   })
 })

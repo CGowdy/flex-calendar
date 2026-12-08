@@ -1,6 +1,7 @@
 import type { CalendarBackend } from '../api/calendarBackend'
 import { useScheduleAdjuster } from '../composables/useScheduleAdjuster'
 import type { Calendar, CalendarLayer, ScheduledItem } from '../types/calendar'
+import { isExceptionLayer } from '../utils/isExceptionLayer'
 import { PORTFOLIO_SAMPLE_NAME, PORTFOLIO_SAMPLE_PRESET_KEY } from './constants'
 
 export const LOCAL_DEMO_CALENDAR_ID = 'local-demo'
@@ -156,10 +157,9 @@ export function createLocalDemoBackend(
             color: patch.color ?? layer.color,
             description: patch.description ?? layer.description,
             // WHY: exception layers stay independent blockers (matches server).
-            chainBehavior:
-              layer.kind === 'exception'
-                ? 'independent'
-                : (patch.chainBehavior ?? layer.chainBehavior),
+            chainBehavior: isExceptionLayer(layer)
+              ? 'independent'
+              : (patch.chainBehavior ?? layer.chainBehavior),
           }
         }),
       }
@@ -174,7 +174,9 @@ export function createLocalDemoBackend(
       if (calendar.layers.length >= LOCAL_DEMO_MAX_LAYERS) {
         throw new Error(LOCAL_DEMO_LAYER_LIMIT_MESSAGE)
       }
-      const kind = payload.kind ?? 'standard'
+      const kind = isExceptionLayer({ key: payload.key, kind: payload.kind })
+        ? 'exception'
+        : (payload.kind ?? 'standard')
       const layer: CalendarLayer = {
         key: payload.key,
         name: payload.name,

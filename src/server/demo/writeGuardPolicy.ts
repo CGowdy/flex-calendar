@@ -1,7 +1,8 @@
 /**
  * Public demo write policy (DEMO_MODE).
  *
- * Allow: DnD (shift), exception edits, layer create (capped) + layer delete, demo reset.
+ * Allow: DnD (shift), exception edits, layer create (capped) + layer delete,
+ * layer settings (color/chain via PATCH calendar), demo reset.
  * Forbid: calendar create/delete, other wipe-style deletes, event/split clutter.
  * Rate-limit: reset (and a generous ceiling on allowed mutations).
  */
@@ -15,14 +16,20 @@ export type DemoWriteDecision =
   | { action: 'rateLimit'; bucket: 'reset' | 'mutation'; reason: string }
 
 export const DEMO_WRITE_GUARD_SUMMARY = {
-  allowed: ['shift', 'exceptions', 'createLayer', 'deleteLayer', 'reset'] as const,
+  allowed: [
+    'shift',
+    'exceptions',
+    'createLayer',
+    'deleteLayer',
+    'updateLayerSettings',
+    'reset',
+  ] as const,
   forbidden: [
     'createCalendar',
     'deleteCalendar',
     'addEvent',
     'split',
     'unsplit',
-    'updateCalendar',
   ] as const,
   maxLayers: DEMO_MAX_LAYERS,
   rateLimits: {
@@ -32,7 +39,7 @@ export const DEMO_WRITE_GUARD_SUMMARY = {
 } as const
 
 const FORBIDDEN_MESSAGE =
-  'This write is disabled in demo mode. Drag-and-drop, exception edits, layer add/delete, and POST /api/demo/reset are allowed.'
+  'This write is disabled in demo mode. Drag-and-drop, exception edits, layer add/delete, layer settings, and POST /api/demo/reset are allowed.'
 
 /**
  * Classify a mutating API request under demo write rules.
@@ -133,15 +140,15 @@ export function classifyDemoWrite(
     }
   }
 
-  // PATCH /api/calendars/:id — settings / layer metadata (not needed for demo)
+  // PATCH /api/calendars/:id — layer color/chain settings (not wipe risk)
   if (
     normalizedMethod === 'PATCH' &&
     /^\/api\/calendars\/[^/]+$/.test(path)
   ) {
     return {
-      action: 'forbid',
-      code: 'demo_update_calendar_forbidden',
-      reason: FORBIDDEN_MESSAGE,
+      action: 'rateLimit',
+      bucket: 'mutation',
+      reason: 'Demo mutations are rate-limited to reduce spam.',
     }
   }
 

@@ -411,6 +411,94 @@ describe('useScheduleAdjuster', () => {
     ).toBe('2026-03-16')
   })
 
+  it('treats key=exceptions as an exception layer even when kind is missing/standard', () => {
+    const adjuster = useScheduleAdjuster()
+    const calendar: Calendar = {
+      id: 'cal-legacy-exceptions-key',
+      name: 'Legacy Key',
+      startDate: toUtcIso('2026-03-02'),
+      includeWeekends: false,
+      includeExceptions: true,
+      layers: [
+        {
+          key: 'plan',
+          name: 'Work Plan',
+          color: '#2563eb',
+          description: '',
+          chainBehavior: 'linked',
+          kind: 'standard',
+        },
+        {
+          key: 'exceptions',
+          name: 'Exceptions',
+          color: '#ca8a04',
+          description: '',
+          chainBehavior: 'linked',
+          kind: 'standard',
+        },
+      ],
+      scheduledItems: [
+        {
+          id: 'ex-1',
+          date: toUtcIso('2026-03-04'),
+          layerKey: 'exceptions',
+          sequenceIndex: 1,
+          title: 'Holiday',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'ex-2',
+          date: toUtcIso('2026-03-06'),
+          layerKey: 'exceptions',
+          sequenceIndex: 2,
+          title: 'Blackout',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+        {
+          id: 'plan-1',
+          date: toUtcIso('2026-03-05'),
+          layerKey: 'plan',
+          sequenceIndex: 1,
+          title: 'Day 1',
+          description: '',
+          notes: '',
+          durationDays: 1,
+          metadata: {},
+        },
+      ],
+    }
+
+    const shifted = adjuster.shiftScheduledItemsLocally(calendar, {
+      scheduledItemId: 'ex-1',
+      shiftByDays: 1,
+      layerKeys: ['exceptions'],
+    })
+
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'ex-1')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-05')
+    // Later exception must not chain-follow.
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'ex-2')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-06')
+    // Plan item on the new exception date is displaced.
+    expect(
+      new Date(shifted.scheduledItems.find((item) => item.id === 'plan-1')!.date)
+        .toISOString()
+        .slice(0, 10)
+    ).toBe('2026-03-09')
+  })
+
   it('does not reflow followers on an independent standard layer', () => {
     const adjuster = useScheduleAdjuster()
     const calendar: Calendar = {

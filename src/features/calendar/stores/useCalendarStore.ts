@@ -20,6 +20,7 @@ import {
   LOCAL_DEMO_MAX_LAYERS,
   createLocalDemoBackend,
 } from '../demo/localDemoBackend'
+import { isExceptionLayer } from '../utils/isExceptionLayer'
 import type {
   Calendar,
   ScheduledItem,
@@ -174,7 +175,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     if (!activeCalendar.value) return
     const target = activeCalendar.value.layers.find((layer) => layer.key === key)
     // WHY: Exception layers stay independent blockers — never a chaining calendar.
-    if (target?.kind === 'exception' && chainBehavior === 'linked') {
+    if (isExceptionLayer(target) && chainBehavior === 'linked') {
       return
     }
     const updated = {
@@ -212,7 +213,7 @@ export const useCalendarStore = defineStore('calendar', () => {
   ): Promise<void> {
     if (!activeCalendar.value || !activeCalendarId.value) return
     const target = activeCalendar.value.layers.find((layer) => layer.key === key)
-    if (target?.kind === 'exception' && chainBehavior === 'linked') {
+    if (isExceptionLayer(target) && chainBehavior === 'linked') {
       return
     }
     const generation = backendGeneration

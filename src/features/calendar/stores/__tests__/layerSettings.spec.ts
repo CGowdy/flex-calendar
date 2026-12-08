@@ -93,6 +93,34 @@ describe('useCalendarStore layer settings', () => {
     expect(updateCalendarMeta).not.toHaveBeenCalled()
   })
 
+  it('refuses linked chain when layer is keyed exceptions without kind', async () => {
+    const store = useCalendarStore()
+    const legacyExceptions = {
+      ...sampleCalendar,
+      layers: [
+        sampleCalendar.layers[0]!,
+        {
+          key: 'exceptions',
+          name: 'Exceptions',
+          color: '#ca8a04',
+          description: '',
+          chainBehavior: 'independent' as const,
+          kind: 'standard' as const,
+        },
+      ],
+    }
+    store.activeCalendar = legacyExceptions
+    store.activeCalendarId = legacyExceptions.id
+
+    store.updateLayerChainBehavior('exceptions', 'linked')
+    expect(
+      store.activeCalendar?.layers.find((layer) => layer.key === 'exceptions')
+        ?.chainBehavior
+    ).toBe('independent')
+    await store.persistLayerChainBehavior('exceptions', 'linked')
+    expect(updateCalendarMeta).not.toHaveBeenCalled()
+  })
+
   it('updates and persists layer color', async () => {
     const store = useCalendarStore()
     store.activeCalendar = { ...sampleCalendar }

@@ -49,6 +49,14 @@ describe('classifyDemoWrite', () => {
     ).toMatchObject({ action: 'rateLimit', bucket: 'mutation' })
   })
 
+  it('allows layer settings PATCH with mutation rate-limit', () => {
+    expect(classifyDemoWrite('PATCH', '/api/calendars/abc')).toEqual({
+      action: 'rateLimit',
+      bucket: 'mutation',
+      reason: expect.any(String),
+    })
+  })
+
   it('forbids create calendar, calendar delete, and wipe-style spam', () => {
     expect(classifyDemoWrite('POST', '/api/calendars').action).toBe('forbid')
     expect(
@@ -66,9 +74,6 @@ describe('classifyDemoWrite', () => {
     expect(
       classifyDemoWrite('POST', '/api/calendars/abc/unsplit').action
     ).toBe('forbid')
-    expect(classifyDemoWrite('PATCH', '/api/calendars/abc').action).toBe(
-      'forbid'
-    )
   })
 
   it('strips query strings and trailing slashes', () => {

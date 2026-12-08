@@ -15,6 +15,7 @@ import {
 } from '@/features/calendar/composables/useDateUtils'
 import { buildExceptionLookup } from '@/features/calendar/composables/useExceptionLookup'
 import { useDragAndDrop } from '@/features/calendar/composables/useDragAndDrop'
+import { isExceptionLayer } from '@/features/calendar/utils/isExceptionLayer'
 
 const props = withDefaults(
   defineProps<{
@@ -401,7 +402,7 @@ function handleDrop(date: Date, ev: DragEvent) {
     ev,
     // WHY: exceptions land on the exact day requested (even weekends), so only standard layers are validated.
     (layerKey, day, weekends) =>
-      layersByKey.value.get(layerKey)?.kind === 'exception'
+      isExceptionLayer(layersByKey.value.get(layerKey))
         ? false
         : isDateBlocked(layerKey, day, weekends),
     includeWeekends,
