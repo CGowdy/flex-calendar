@@ -917,4 +917,17 @@ describe('linked overlap resolutions', () => {
     expect(seqOf(shifted, 'p2')).toBe(2)
     expect(seqOf(shifted, 'p3')).toBe(3)
   })
+
+  it('omitted overlapResolution keeps sequences when overlapping (legacy)', () => {
+    const adjuster = useScheduleAdjuster()
+    const shifted = adjuster.shiftScheduledItemsLocally(buildLinkedCalendar(), {
+      scheduledItemId: 'p3',
+      shiftByDays: -2,
+    })
+
+    expect(dayOf(shifted, 'p3')).toBe('2026-03-02')
+    expect(dayOf(shifted, 'p1')).toBe('2026-03-02')
+    expect(seqOf(shifted, 'p1')).toBe(1)
+    expect(seqOf(shifted, 'p3')).toBe(3)
+  })
 })

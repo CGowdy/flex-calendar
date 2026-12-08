@@ -95,4 +95,34 @@ describe('needsLinkedOverlapChooser', () => {
       )
     ).toBe(false)
   })
+
+  it('requires a chooser when the drop hits a multi-day earlier item continuation', () => {
+    const multiDay: Calendar = {
+      ...calendar,
+      scheduledItems: [
+        {
+          id: 'p1',
+          date: '2026-03-02T00:00:00.000Z',
+          layerKey: 'plan',
+          sequenceIndex: 1,
+          title: 'Day 1',
+          durationDays: 3,
+        },
+        {
+          id: 'p3',
+          date: '2026-03-05T00:00:00.000Z',
+          layerKey: 'plan',
+          sequenceIndex: 3,
+          title: 'Day 3',
+        },
+      ],
+    }
+    expect(
+      needsLinkedOverlapChooser(
+        multiDay,
+        'p3',
+        new Date('2026-03-03T00:00:00.000Z')
+      )
+    ).toBe(true)
+  })
 })

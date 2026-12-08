@@ -19,5 +19,5 @@ Independent layers (and exception layers) keep today’s move-only / bump behavi
 
 - Drop on an overlapping linked day is no longer silent; cancel leaves the calendar unchanged.
 - Sequence order can diverge from calendar order after **New chain head** (preceding items keep earlier dates but higher sequences). Titles are unchanged.
-- Client and server both must honor `overlapResolution`; omitting it defaults to `new-chain-head` for backward-compatible API callers that do not show the chooser.
+- Client and server both must honor `overlapResolution`. **Omitting the flag keeps legacy overlap without renumbering** (drawer / ±1 board shifts). Promotion to chain head happens only when the UI sends `new-chain-head`.
 - Independent-layer drops stay chooser-free.

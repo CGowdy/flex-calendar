@@ -352,7 +352,12 @@ async function handleShiftCalendar(payload: ShiftScheduledItemsRequest) {
   shiftInProgress.value = true
   const firstPositions = reflowAnimation.capturePositions()
   try {
-    const updated = await calendarStore.shiftScheduledItem(payload)
+    const updated = await calendarStore.shiftScheduledItem(payload, {
+      afterOptimistic: async () => {
+        await nextTick()
+        reflowAnimation.play(firstPositions)
+      },
+    })
     if (updated && selectedDayId.value) {
       const stillExists = updated.scheduledItems.some(
         (item) => item.id === selectedDayId.value
@@ -361,8 +366,6 @@ async function handleShiftCalendar(payload: ShiftScheduledItemsRequest) {
         selectedDayId.value = updated.scheduledItems[0]?.id ?? null
       }
     }
-    await nextTick()
-    reflowAnimation.play(firstPositions)
   } finally {
     shiftInProgress.value = false
   }

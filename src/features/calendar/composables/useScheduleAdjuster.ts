@@ -391,10 +391,21 @@ export function useScheduleAdjuster() {
           (item.sequenceIndex ?? 0) < startingSequence
       )
       .sort((a, b) => (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
-    const overlapsEarlier = precedingItems.some(
-      (item) => normalizeDate(new Date(item.date)) === targetDateKey
-    )
-    const overlapResolution = payload.overlapResolution ?? 'new-chain-head'
+    const overlapsEarlier = precedingItems.some((item) => {
+      const startKey = normalizeDate(new Date(item.date))
+      const duration = Math.max(1, item.durationDays ?? 1)
+      if (duration <= 1) return startKey === targetDateKey
+      // WHY: multi-day items occupy continuation days on the grid too.
+      const start = new Date(item.date)
+      for (let offset = 0; offset < duration; offset++) {
+        if (normalizeDate(addDays(start, offset)) === targetDateKey) return true
+      }
+      return false
+    })
+    // WHY: omit flag = legacy overlap without renumber; promote only on explicit choice.
+    const overlapResolution = payload.overlapResolution
+    const shouldPromoteHead =
+      overlapsEarlier && overlapResolution === 'new-chain-head'
 
     const updatedItemsMap = new Map<string, ScheduledItem>()
     for (const item of workingCopy.scheduledItems) {
@@ -426,7 +437,8 @@ export function useScheduleAdjuster() {
           workingCopy.includeWeekends,
           blockedDatesForNext
         )
-        precedingGaps.push(span > 0 && span < 1000 ? span : 1)
+        // Preserve 0 for same-day stacks; clamp only absurd values.
+        precedingGaps.push(span >= 0 && span < 1000 ? span : 1)
       }
 
       const lastPrecedingLayer = workingCopy.layers.find(
@@ -497,7 +509,7 @@ export function useScheduleAdjuster() {
         date: newTargetDate.toISOString(),
       })
       let scheduledItems = Array.from(updatedItemsMap.values())
-      if (overlapsEarlier && overlapResolution === 'new-chain-head') {
+      if (shouldPromoteHead) {
         scheduledItems = promoteMovedItemToChainHead(
           scheduledItems,
           targetItem.layerKey,
@@ -514,7 +526,7 @@ export function useScheduleAdjuster() {
         date: newTargetDate.toISOString(),
       })
       let scheduledItems = Array.from(updatedItemsMap.values())
-      if (overlapsEarlier && overlapResolution === 'new-chain-head') {
+      if (shouldPromoteHead) {
         scheduledItems = promoteMovedItemToChainHead(
           scheduledItems,
           targetItem.layerKey,
@@ -592,7 +604,7 @@ export function useScheduleAdjuster() {
     }
 
     let scheduledItems = Array.from(updatedItemsMap.values())
-    if (overlapsEarlier && overlapResolution === 'new-chain-head') {
+    if (shouldPromoteHead) {
       scheduledItems = promoteMovedItemToChainHead(
         scheduledItems,
         targetItem.layerKey,

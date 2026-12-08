@@ -125,8 +125,8 @@ const ghostStyleOverrides = computed(() => {
     :class="[baseClasses, shapeClasses, isGhost ? 'justify-center' : 'justify-start']"
     :style="[computedStyle, ghostStyleOverrides]"
     :draggable="props.isGhost ? undefined : attrs.draggable"
-    :data-scheduled-item-id="isGhost ? undefined : scheduledItemId"
-    :data-chain-head="!isGhost && isChainHead ? 'true' : undefined"
+    :data-scheduled-item-id="!isGhost && showLabel ? scheduledItemId : undefined"
+    :data-chain-head="!isGhost && showLabel && isChainHead ? 'true' : undefined"
   >
     <span
       v-if="highlighted && !isGhost"

@@ -1202,11 +1202,20 @@ export async function shiftScheduledItems(
         (a.sequenceIndex ?? a.groupingSequence) -
         (b.sequenceIndex ?? b.groupingSequence)
     )
-  const overlapsEarlier = precedingItems.some(
-    (item: ScheduledItemSubdocument) =>
-      normalizeDate(new Date(item.date)) === targetDateKey
-  )
-  const overlapResolution = payload.overlapResolution ?? 'new-chain-head'
+  const overlapsEarlier = precedingItems.some((item: ScheduledItemSubdocument) => {
+    const startKey = normalizeDate(new Date(item.date))
+    const duration = Math.max(1, item.durationDays ?? 1)
+    if (duration <= 1) return startKey === targetDateKey
+    const start = new Date(item.date)
+    for (let offset = 0; offset < duration; offset++) {
+      if (normalizeDate(addDays(start, offset)) === targetDateKey) return true
+    }
+    return false
+  })
+  // WHY: omit flag = legacy overlap without renumber; promote only on explicit choice.
+  const overlapResolution = payload.overlapResolution
+  const shouldPromoteHead =
+    overlapsEarlier && overlapResolution === 'new-chain-head'
 
   // WHY: push preceding items back first so the drop day is free before suffix reflow.
   if (overlapResolution === 'push-preceding' && precedingItems.length > 0) {
@@ -1231,7 +1240,8 @@ export async function shiftScheduledItems(
         calendar.includeWeekends,
         blockedDatesForNext
       )
-      precedingGaps.push(span > 0 ? span : 1)
+      // Preserve 0 for same-day stacks; clamp only absurd values.
+      precedingGaps.push(span >= 0 && span < 1000 ? span : 1)
     }
 
     const lastPreceding = precedingItems[precedingItems.length - 1]!
@@ -1372,7 +1382,7 @@ export async function shiftScheduledItems(
     }
   }
 
-  if (overlapsEarlier && overlapResolution === 'new-chain-head') {
+  if (shouldPromoteHead) {
     const layerItems = calendar.scheduledItems
       .filter((item: ScheduledItemSubdocument) => item.layerKey === targetItem.layerKey)
       .sort(

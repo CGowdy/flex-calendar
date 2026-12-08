@@ -9,6 +9,7 @@ export function useReflowAnimation(options?: {
 }) {
   const durationMs = options?.durationMs ?? 420
   const selector = options?.selector ?? '[data-scheduled-item-id]'
+  let playGeneration = 0
 
   function capturePositions(root?: ParentNode | null): Map<string, DOMRect> {
     const map = new Map<string, DOMRect>()
@@ -29,6 +30,7 @@ export function useReflowAnimation(options?: {
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (reduceMotion) return
 
+    const generation = ++playGeneration
     scope.querySelectorAll<HTMLElement>(selector).forEach((el) => {
       const id = el.dataset.scheduledItemId
       if (!id) return
@@ -47,6 +49,7 @@ export function useReflowAnimation(options?: {
       el.style.transform = 'translate(0, 0)'
 
       const cleanup = () => {
+        if (playGeneration !== generation) return
         el.style.transition = ''
         el.style.transform = ''
         el.removeEventListener('transitionend', cleanup)
