@@ -20,7 +20,7 @@
     "test:e2e:ui": "bunx playwright test -c playwright.config.ts --ui",
     "build": "run-s type-check build:all",
     "build:all": "run-s build:client build:server",
-    "build:client": "vite build",
+    "build:client": "npx vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "preview": "vite preview",
     "type-check": "vue-tsc --build",
