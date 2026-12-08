@@ -116,6 +116,21 @@ async function handleLayerSubmit(payload: {
   }
 }
 
+function handleChainBehaviorChange(
+  layerKey: string,
+  kind: 'standard' | 'exception' | undefined,
+  value: string
+) {
+  const chainBehavior = value === 'linked' ? 'linked' : 'independent'
+  if (kind === 'exception' && chainBehavior === 'linked') {
+    return
+  }
+  store.updateLayerChainBehavior(layerKey, chainBehavior)
+  void store.persistLayerChainBehavior(layerKey, chainBehavior).catch((error) => {
+    console.error('Failed to persist layer chain setting:', error)
+  })
+}
+
 const popoverPt = {
   root: {
     class:
@@ -213,34 +228,50 @@ function formatDate(date: Date | null): string {
           :key="layer.key"
           class="rounded-2xl border border-slate-200 bg-white/80 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800/60"
         >
-          <label class="grid grid-cols-[auto_auto_1fr_auto] items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <input
               type="checkbox"
               :checked="store.visibleLayerKeys.includes(layer.key)"
               class="h-4 w-4 rounded border-slate-300 text-brand focus:ring-brand dark:border-slate-600"
+              :aria-label="`Show ${layer.name}`"
               @change="store.setLayerVisibility(layer.key, ($event.target as HTMLInputElement).checked)"
             />
-            <span
-              class="h-3.5 w-3.5 rounded border border-slate-200 dark:border-slate-600"
-              :style="{ backgroundColor: layer.color || '#64748b' }"
+            <span class="min-w-0 flex-1 font-medium text-slate-700 dark:text-slate-200">
+              {{ layer.name }}
+            </span>
+            <label class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span class="sr-only">Chain setting for {{ layer.name }}</span>
+              <select
+                class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                :value="layer.kind === 'exception' ? 'independent' : layer.chainBehavior"
+                :disabled="layer.kind === 'exception' || store.isLoading"
+                :title="
+                  layer.kind === 'exception'
+                    ? 'Exception layers stay independent (dates block scheduling)'
+                    : 'Linked shifts followers; Independent moves only this item'
+                "
+                :aria-label="`Chain setting for ${layer.name}`"
+                @change="
+                  handleChainBehaviorChange(
+                    layer.key,
+                    layer.kind,
+                    ($event.target as HTMLSelectElement).value
+                  )
+                "
+              >
+                <option value="linked">Linked</option>
+                <option value="independent">Independent</option>
+              </select>
+            </label>
+            <input
+              class="h-5 w-10 cursor-pointer rounded border border-slate-200 bg-transparent p-0 dark:border-slate-600"
+              type="color"
+              :value="layer.color || '#64748b'"
+              :aria-label="`Color for ${layer.name}`"
+              title="Color"
+              @input="(e) => { const v = (e.target as HTMLInputElement).value; store.updateLayerColor(layer.key, v); store.schedulePersistLayerColor(layer.key, v, 1200) }"
+              @change="(e) => { const v = (e.target as HTMLInputElement).value; store.persistLayerColor(layer.key, v) }"
             />
-            <div class="flex flex-1 items-center gap-2">
-              <span class="font-medium text-slate-700 dark:text-slate-200">{{ layer.name }}</span>
-              <span
-                v-if="layer.chainBehavior === 'linked'"
-                class="rounded-full bg-blue-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-blue-700 dark:bg-blue-500/20 dark:text-blue-300"
-                title="Linked: Moving an item in this layer will shift other items in the same layer to maintain the sequence"
-              >
-                Linked
-              </span>
-              <span
-                v-else-if="layer.kind === 'exception'"
-                class="rounded-full bg-orange-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-orange-700 dark:bg-orange-500/20 dark:text-orange-300"
-                title="Exception: Dates in this layer block scheduling in other layers"
-              >
-                Exception
-              </span>
-            </div>
             <button
               v-if="allowLayerCreate && calendar.layers.length > 1"
               type="button"
@@ -252,15 +283,7 @@ function formatDate(date: Date | null): string {
               <span aria-hidden="true">×</span>
               <span class="sr-only">Delete {{ layer.name }} layer</span>
             </button>
-            <input
-              class="h-5 w-10 cursor-pointer rounded border border-slate-200 bg-transparent p-0 dark:border-slate-600"
-              type="color"
-              :value="layer.color || '#64748b'"
-              title="Color"
-              @input="(e) => { const v = (e.target as HTMLInputElement).value; store.updateLayerColor(layer.key, v); store.schedulePersistLayerColor(layer.key, v, 1200) }"
-              @change="(e) => { const v = (e.target as HTMLInputElement).value; store.persistLayerColor(layer.key, v) }"
-            />
-          </label>
+          </div>
         </li>
       </ul>
     </section>

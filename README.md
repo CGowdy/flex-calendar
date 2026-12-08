@@ -145,7 +145,7 @@ This uses the same `MONGODB_URI` configured for the API.
 1. Open `/` — product landing (capabilities, GitHub, demo CTA; accounts marked coming soon).
 2. Click **View a demo** → `/demo` loads the seeded **Portfolio Sample**.
 3. In month view, drag a Day item; linked followers reflow and skip weekends/exceptions.
-4. Optional: **Manage Exceptions**, then **Reset demo** to restore the sample.
+4. Optional: tweak layer chain/color in the Layers panel, then **Reset demo** to restore the sample.
 5. No login required. Sign-in / create-account stay placeholders until real auth ships.
 
 ## Environment Variables

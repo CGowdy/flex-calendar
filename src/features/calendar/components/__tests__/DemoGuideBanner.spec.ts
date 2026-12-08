@@ -19,6 +19,8 @@ describe('DemoGuideBanner', () => {
     expect(screen.getByText(/drag a day item/i)).toBeTruthy()
     expect(screen.getByText(/adding events is disabled/i)).toBeTruthy()
     expect(screen.getByText(/exception days move on their own/i)).toBeTruthy()
+    expect(screen.getByText(/layer chain and color live in the layers panel/i)).toBeTruthy()
+    expect(screen.queryByText(/manage exceptions/i)).toBeNull()
 
     await user.click(screen.getByRole('button', { name: /reset demo/i }))
     expect(emitted().reset).toHaveLength(1)
