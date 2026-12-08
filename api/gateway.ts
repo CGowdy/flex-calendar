@@ -8,9 +8,9 @@ import { ensurePortfolioSample } from '../src/server/services/demoSeedService.js
 
 /**
  * Single Vercel Node entry for Fastify.
- * Vite on Vercel does not reliably route multi-segment `/api/*/*` to catch-alls,
- * so vercel.json rewrites `/api/<path>` → `/api/gateway?__p=<path>` and we restore
- * `req.url` to `/api/<path>` before handing off to Fastify.
+ * Vite on Vercel does not reliably route multi-segment /api paths to catch-alls,
+ * so vercel.json rewrites /api/<path> to /api/gateway?__p=<path> and we restore
+ * req.url to /api/<path> before handing off to Fastify.
  */
 const app = buildServer()
 
