@@ -136,7 +136,7 @@ Reset / recreate that sample:
 bun run seed:reset
 ```
 
-For a public demo host, set `DEMO_MODE=true` so the API seeds on boot, exposes `POST /api/demo/reset`, and soft-blocks layer deletes. `DEMO_SEED_ON_BOOT=true` seeds without enabling those guards.
+For a public demo host, set `DEMO_MODE=true` so the API seeds on boot, exposes `POST /api/demo/reset`, and enables the public write guard (allow DnD + exception edits; rate-limit reset; block create/delete/event spam). `DEMO_SEED_ON_BOOT=true` seeds without enabling those guards.
 
 This uses the same `MONGODB_URI` configured for the API.
 
@@ -148,8 +148,8 @@ See `env.example` for defaults. Key values:
 - `PORT` / `HOST` – Fastify listener  
 - `CORS_ORIGIN` – Optional in dev (Vite proxy handles same-origin)  
 - `VITE_API_URL` – Optional override when not using the Vite proxy  
-- `DEMO_MODE` – Portfolio demo: seed on boot, `POST /api/demo/reset`, block layer deletes  
-- `DEMO_SEED_ON_BOOT` – Seed portfolio sample on boot without soft-guards
+- `DEMO_MODE` – Portfolio demo: seed on boot, `POST /api/demo/reset`, public write guard  
+- `DEMO_SEED_ON_BOOT` – Seed portfolio sample on boot without write guards
 
 ## Accessibility & UI Verification
 

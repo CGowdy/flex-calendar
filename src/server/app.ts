@@ -4,10 +4,16 @@ import fastify from 'fastify'
 import type { FastifyInstance } from 'fastify'
 
 import { env } from './config/env.js'
+import { registerDemoWriteGuard } from './plugins/demoWriteGuard.js'
 import { calendarsRoutes } from './routes/calendars.js'
 import { demoRoutes } from './routes/demo.js'
 
-export function buildServer(): FastifyInstance {
+export type BuildServerOptions = {
+  /** Override DEMO_MODE write-guard enablement (tests). */
+  demoWriteGuard?: boolean
+}
+
+export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
   const app = fastify({
     logger: true,
   })
@@ -17,6 +23,11 @@ export function buildServer(): FastifyInstance {
     credentials: true,
   })
   app.register(sensible)
+
+  // WHY: register before routes so demo forbid/rate-limit runs for all /api writes.
+  registerDemoWriteGuard(app, {
+    enabled: options.demoWriteGuard ?? env.DEMO_MODE,
+  })
 
   app.get('/health', async () => ({
     status: 'ok',

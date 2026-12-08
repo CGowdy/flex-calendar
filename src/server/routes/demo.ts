@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { env } from '../config/env.js'
 import { CalendarModel } from '../models/calendarModel.js'
 import { PORTFOLIO_SAMPLE_PRESET_KEY } from '../demo/portfolioSample.js'
+import { DEMO_WRITE_GUARD_SUMMARY } from '../demo/writeGuardPolicy.js'
 import { resetPortfolioSample } from '../services/demoSeedService.js'
 import { getCalendarById } from '../services/calendarService.js'
 
@@ -32,6 +33,12 @@ export async function demoRoutes(app: FastifyInstance) {
       presetKey: PORTFOLIO_SAMPLE_PRESET_KEY,
       calendarId: calendar?.id ?? null,
       calendarName: calendar?.name ?? null,
+      writeGuard: env.DEMO_MODE
+        ? {
+            enabled: true,
+            ...DEMO_WRITE_GUARD_SUMMARY,
+          }
+        : { enabled: false },
     }
   })
 
