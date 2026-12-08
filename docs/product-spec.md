@@ -6,6 +6,11 @@ A planning tool for any chainable schedule—lesson plans, content pipelines, or
 > Context: Chain-move reflow now respects weekends/exceptions.
 > Decision: Update implementation status + roadmap emphasis (exception CRUD, reference layer deltas).
 > Consequences: MVP focus shifts to data/UX gaps instead of core chaining behavior.
+>
+> **ADR-lite (2026-12-07)**
+> Context: Portfolio demo shipped on `main` (PRs #7–#11).
+> Decision: Keep this checklist as a thin summary; treat `docs/implementation-status.md` as the detailed source of truth (including deferred ops + open demo bugs).
+> Consequences: Spec status no longer implies exception CRUD or public hosting are missing.
 
 ## Status Legend
 
@@ -14,18 +19,20 @@ A planning tool for any chainable schedule—lesson plans, content pipelines, or
 
 ## Implementation Status
 
-- [~] Setup Wizard: generate plan (items/events, weekdays, labels) - **~80%**: Wizard now collects global/per-layer exceptions; ICS import/bulk input still pending.
-- [x] Chain Move with reflow (drag/drop or date change) - **~85%**: Smart reflow skips weekends + exceptions; still needs date picker + collision handling.
+- [x] **Portfolio demo** — landing + View a demo, ~30-item sample seed, `DEMO_MODE` write guard, Vercel SPA + `/api` gateway (PRs #7–#11). Deferred: real auth, Atlas, Git-linked Vercel, reclaim `flex-calendar.vercel.app`.
+- [~] Setup Wizard: generate plan (items/events, weekdays, labels) - **~80%**: Wizard collects global/per-layer exceptions; ICS import/bulk input still pending.
+- [x] Chain Move with reflow (drag/drop or date change) - **~85%**: Smart reflow skips weekends + exceptions for linked layers; still needs date picker + collision handling. **Open bug:** moving an exception-layer day incorrectly reflows later days (exception layer should not chain).
 - [x] Patterned labeling with tokens (e.g., "Item {number}") - **~80%**: Basic {n} token works
-- [~] Exceptions: add/remove and reflow schedule - **~70%**: Wizard seeding + dashboard manager exist; need bulk/ICS import and nicer grid hints.
+- [~] Exceptions: add/remove and reflow schedule - **~75%**: Wizard seeding + dashboard manager + PATCH API exist; need bulk/ICS import and nicer grid hints.
 - [ ] Catch-up Planner: rules, forecast, apply - **0%**: Not started
-- [ ] Sick/Off days marking and reflow - **0%**: Not started
-- [~] Timeline/Dashboard with reference layer delta and projections - **~30%**: Basic stats exist, but no reference comparison/delta
-- [x] Layered calendars (reference, progress, exceptions) - **~90%**: Layers work, but no reference layer delta tracking
-- [x] Calendar-level chaining toggle (`isChained`); Exception layers independent - **~95%**: `autoShift` property works and smart reflow honors it; still needs exception CRUD to make exclusions meaningful.
+- [ ] Sick/Off days marking and reflow - **0%**: Not started (exception manager covers blackouts)
+- [~] Timeline/Dashboard with reference layer delta and projections - **~30%**: Basic stats exist; reference comparison cancelled for generic-calendar direction
+- [x] Layered calendars (reference, progress, exceptions) - **~90%**: Layers work; no reference layer delta tracking
+- [~] Calendar-level chaining toggle; Exception layers independent - **intended**, but **open bug** that exception-layer moves currently chain/reflow followers
 - [~] Fractional days via split (1 of 2, 2 of 2) - **~60%**: Backend + basic UI/tests exist; needs polish/animations.
 - [ ] ICS export (subscribe in Google/iCal) - **0%**: Future (v1.2)
 - [ ] Events can span multiple days and single events over multiple days appear as one component on the calendar
+- [ ] **Open UI:** `+` control does nothing in demo/UI (do not treat as shipped)
 
 Implemented (Infrastructure/Docs)
 - [x] Bun-first dev workflow and Docker Compose
@@ -35,6 +42,7 @@ Implemented (Infrastructure/Docs)
 - [x] Basic calendar CRUD operations
 - [x] Drag-and-drop in month view
 - [x] Multiple calendar/layer support
+- [x] Public portfolio demo hosting path (Vercel SPA + gateway)
 
 **See `docs/implementation-status.md` for detailed analysis.**
 
