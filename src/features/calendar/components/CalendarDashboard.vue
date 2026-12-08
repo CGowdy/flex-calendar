@@ -16,7 +16,6 @@ import DraggableCalendarGrid from './DraggableCalendarGrid.vue'
 import MonthCalendar from './MonthCalendar.vue'
 import WeekCalendar from './WeekCalendar.vue'
 import DayCalendar from './DayCalendar.vue'
-import ExceptionsManager from './ExceptionsManager.vue'
 import DayDetailDrawer from './DayDetailDrawer.vue'
 import AddEventModal from './AddEventModal.vue'
 import CalendarQuickAddForm from './CalendarQuickAddForm.vue'
@@ -56,7 +55,6 @@ const demoBootstrapError = ref<string | null>(null)
 const showSetupWizard = ref(false)
 const showQuickAdd = ref(false)
 const showInlineCreate = ref(false)
-const showExceptionsManager = ref(false)
 const showDayDrawer = ref(false)
 const showAddEventModal = ref(false)
 const inlineCalendarName = ref('')
@@ -345,13 +343,6 @@ async function handleShiftCalendar(payload: ShiftScheduledItemsRequest) {
   }
 }
 
-function openExceptionsManager() {
-  if (!selectedCalendar.value) {
-    return
-  }
-  showExceptionsManager.value = true
-}
-
 async function handleSplitEvent(payload: { scheduledItemId: string; parts: number }) {
   if (!payload.scheduledItemId || payload.parts < 2) {
     return
@@ -532,9 +523,6 @@ function closeAddEventModal() {
             >
               Add Event
             </Button>
-            <Button variant="secondary" :disabled="isBusy" @click="openExceptionsManager">
-              Manage Exceptions
-            </Button>
             <Button variant="secondary" :disabled="isBusy || !selectedCalendar" @click="handlePrintView">
               Print View
             </Button>
@@ -656,13 +644,6 @@ function closeAddEventModal() {
       :submitting="isSubmitting"
       @submit="handleSetupSubmit"
       @cancel="closeSetupWizard"
-    />
-
-    <ExceptionsManager
-      v-if="selectedCalendar"
-      :calendar="selectedCalendar"
-      :open="showExceptionsManager"
-      @close="showExceptionsManager = false"
     />
 
     <DayDetailDrawer

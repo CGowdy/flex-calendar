@@ -80,6 +80,28 @@ export const useCalendarStore = defineStore('calendar', () => {
     )
   }
 
+  function updateLayerChainBehavior(
+    key: string,
+    chainBehavior: 'linked' | 'independent'
+  ): void {
+    if (!activeCalendar.value) return
+    const target = activeCalendar.value.layers.find((layer) => layer.key === key)
+    // WHY: Exception layers stay independent blockers — never a chaining calendar.
+    if (target?.kind === 'exception' && chainBehavior === 'linked') {
+      return
+    }
+    const updated = {
+      ...activeCalendar.value,
+      layers: activeCalendar.value.layers.map((layer) =>
+        layer.key === key ? { ...layer, chainBehavior } : layer
+      ),
+    }
+    activeCalendar.value = updated
+    calendars.value = calendars.value.map((c) =>
+      c.id === updated.id ? updated : c
+    )
+  }
+
   async function persistLayerColor(key: string, color: string): Promise<void> {
     if (!activeCalendar.value || !activeCalendarId.value) return
     try {
@@ -92,6 +114,29 @@ export const useCalendarStore = defineStore('calendar', () => {
       )
     } catch (error) {
       // revert local change if persisted call fails
+      await loadCalendar(activeCalendarId.value, { force: true })
+      throw error
+    }
+  }
+
+  async function persistLayerChainBehavior(
+    key: string,
+    chainBehavior: 'linked' | 'independent'
+  ): Promise<void> {
+    if (!activeCalendar.value || !activeCalendarId.value) return
+    const target = activeCalendar.value.layers.find((layer) => layer.key === key)
+    if (target?.kind === 'exception' && chainBehavior === 'linked') {
+      return
+    }
+    try {
+      const updated = await updateCalendarMeta(activeCalendarId.value, {
+        layers: [{ key, chainBehavior }],
+      })
+      activeCalendar.value = updated
+      calendars.value = calendars.value.map((c) =>
+        c.id === updated.id ? updated : c
+      )
+    } catch (error) {
       await loadCalendar(activeCalendarId.value, { force: true })
       throw error
     }
@@ -443,7 +488,9 @@ export const useCalendarStore = defineStore('calendar', () => {
     shiftScheduledItem,
     setLayerVisibility,
     updateLayerColor,
+    updateLayerChainBehavior,
     persistLayerColor,
+    persistLayerChainBehavior,
     schedulePersistLayerColor,
     createLayerForActiveCalendar,
     deleteLayerForActiveCalendar,
