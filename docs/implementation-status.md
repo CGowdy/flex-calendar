@@ -25,6 +25,7 @@ Rough full-MVP completion remains ~55–65%; the **portfolio demo walkthrough** 
 | **#14** | Layers own chain/color settings; remove Exceptions Manager chrome ([ADR 0001](./adr/0001-layer-settings-ownership.md)) |
 | **#15** | Strengthen calendar tests; local e2e default, live demo optional ([ADR 0002](./adr/0002-calendar-test-strategy.md)) |
 | **#16** | Exception displacement reflow + browser-local `/demo` sandbox, 3-layer cap ([ADR 0003](./adr/0003-exception-displacement-and-local-demo.md)) |
+| **#17** *(open)* | Client exception parity (`kind` **or** `key === 'exceptions'`); DEMO_MODE allows layer settings PATCH but still blocks layer-create-via-PATCH + wipe/create |
 
 **What works in the public demo:**
 - [x] Landing at `/` — product pitch, GitHub link, **View a demo**, coming-soon account CTAs
@@ -113,8 +114,9 @@ Rough full-MVP completion remains ~55–65%; the **portfolio demo walkthrough** 
 - FE feature folder + Fastify services; DEMO_MODE policy in `writeGuardPolicy` + plugin
 - `/demo` uses `createLocalDemoBackend()` (client adjuster); server seed/reset is backstop only
 - Client + server both treat `kind === 'exception'` **or** `key === 'exceptions'` as exception layers
+- Hosted DEMO_MODE allows layer color/chain PATCH for existing layers only; layer create still goes through capped `POST .../layers`
 - Do not create a second Vercel project named `flex-calendar`
 
 ## Conclusion
 
-As of **2026-12-08** on `main` (through PR **#16**), Flex Calendar has a **shipped portfolio demo**: landing → isolated browser-local sandbox, exception displace, layer settings ownership, and test/ADR coverage. Remaining work is ops durability (Atlas, Git-linked Vercel, Protect main) and deferred productization (auth, catch-up, ICS).
+As of **2026-12-08**, `main` through PR **#16** ships the portfolio demo (landing → isolated browser-local sandbox, exception displace, layer settings ownership, test/ADR coverage). PR **#17** (open) tightens client/server exception parity and DEMO_MODE layer-settings writes. Remaining work is ops durability (Atlas, Git-linked Vercel, Protect main) and deferred productization (auth, catch-up, ICS).

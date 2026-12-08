@@ -199,6 +199,30 @@ describe('demo write guard routes', () => {
     })
   })
 
+  it('rejects creating a new layer via calendar PATCH in demo mode', async () => {
+    const { calendar } = await ensurePortfolioSample({
+      startDate: '2026-03-02T00:00:00.000Z',
+    })
+    expect(calendar.layers).toHaveLength(2)
+
+    const viaPatch = await app.inject({
+      method: 'PATCH',
+      url: `/api/calendars/${calendar.id}`,
+      payload: {
+        layers: [{ key: 'music', name: 'Music', color: '#22c55e' }],
+      },
+    })
+    expect(viaPatch.statusCode).toBe(403)
+    expect(viaPatch.json().code).toBe('demo_layer_create_via_patch_forbidden')
+
+    const stored = await CalendarModel.findById(calendar.id).lean().exec()
+    expect(stored?.layers).toHaveLength(2)
+    expect(stored?.layers.map((layer) => layer.key)).toEqual([
+      'plan',
+      'exceptions',
+    ])
+  })
+
   it('rate-limits demo reset after the window max', async () => {
     await ensurePortfolioSample({
       startDate: '2026-03-02T00:00:00.000Z',

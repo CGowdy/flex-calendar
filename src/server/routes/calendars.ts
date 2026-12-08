@@ -14,6 +14,7 @@ import {
 } from '../schemas/calendarSchemas.js'
 import {
   ExceptionLayerRequiredError,
+  LayerCreateViaUpdateForbiddenError,
   addScheduledItem,
   createCalendar,
   createLayer,
@@ -57,10 +58,25 @@ export async function calendarsRoutes(
     return calendar
   })
 
-  app.patch('/:calendarId', async (request) => {
+  app.patch('/:calendarId', async (request, reply) => {
     const { calendarId } = calendarIdParamsSchema.parse(request.params)
     const body = updateCalendarSchema.parse(request.body)
-    const calendar = await updateCalendar(calendarId, body)
+    let calendar
+    try {
+      // WHY: DEMO_MODE layer create must go through POST .../layers (enforces the cap).
+      calendar = await updateCalendar(calendarId, body, {
+        allowCreateLayers: !options.demoMode,
+      })
+    } catch (error) {
+      if (error instanceof LayerCreateViaUpdateForbiddenError) {
+        return reply.code(403).send({
+          message: `${error.message}. Use POST /api/calendars/:id/layers to add a layer.`,
+          code: 'demo_layer_create_via_patch_forbidden',
+          demoMode: true,
+        })
+      }
+      throw error
+    }
     if (!calendar) {
       throw app.httpErrors.notFound('Calendar not found')
     }
