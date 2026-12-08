@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { useScheduleAdjuster } from '../useScheduleAdjuster'
-import { buildExceptionLookup } from '../useExceptionLookup'
 import type { Calendar } from '../../types/calendar'
 
 const toUtcIso = (date: string) => new Date(`${date}T00:00:00.000Z`).toISOString()
