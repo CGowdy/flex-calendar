@@ -3,7 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import MonthCalendar from '../MonthCalendar.vue'
-import type { Calendar } from '../../types/calendar'
+import type { Calendar, ShiftScheduledItemsRequest } from '../../types/calendar'
+
+function shiftDayEvents(
+  emitted: () => Record<string, unknown>
+): ShiftScheduledItemsRequest[][] | undefined {
+  const events = emitted()['shift-day']
+  return Array.isArray(events)
+    ? (events as ShiftScheduledItemsRequest[][])
+    : undefined
+}
 
 const calendar: Calendar = {
   id: 'cal-overlap-ui',
@@ -69,7 +78,7 @@ describe('MonthCalendar overlap chooser', () => {
       dataTransfer: { getData: () => payload },
     })
 
-    expect(emitted()['shift-day']).toBeUndefined()
+    expect(shiftDayEvents(emitted)).toBeUndefined()
     expect(
       screen.getByRole('heading', { name: /this day already has an earlier item/i })
     ).toBeTruthy()
@@ -98,7 +107,7 @@ describe('MonthCalendar overlap chooser', () => {
 
     await user.click(screen.getByRole('button', { name: /new chain head/i }))
 
-    expect(emitted()['shift-day']?.[0]?.[0]).toEqual({
+    expect(shiftDayEvents(emitted)?.[0]?.[0]).toEqual({
       scheduledItemId: 'p3',
       shiftByDays: -2,
       layerKeys: ['plan'],
@@ -129,7 +138,7 @@ describe('MonthCalendar overlap chooser', () => {
 
     await user.click(screen.getByRole('button', { name: /push preceding back/i }))
 
-    expect(emitted()['shift-day']?.[0]?.[0]).toEqual({
+    expect(shiftDayEvents(emitted)?.[0]?.[0]).toEqual({
       scheduledItemId: 'p3',
       shiftByDays: -2,
       layerKeys: ['plan'],
