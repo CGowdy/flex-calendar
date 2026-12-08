@@ -66,6 +66,12 @@ describe('demoSeedService', () => {
     const planLayer = first.calendar.layers.find((layer) => layer.key === 'plan')
     expect(planLayer?.chainBehavior).toBe('linked')
 
+    const exceptionsLayer = first.calendar.layers.find(
+      (layer) => layer.key === 'exceptions'
+    )
+    expect(exceptionsLayer?.kind).toBe('exception')
+    expect(exceptionsLayer?.chainBehavior).toBe('independent')
+
     const second = await ensurePortfolioSample({
       startDate: '2026-03-02T00:00:00.000Z',
     })

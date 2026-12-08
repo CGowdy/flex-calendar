@@ -92,6 +92,10 @@ if (typeof window !== 'undefined') {
 
 const hasCalendars = computed(() => calendars.value.length > 0)
 const allowCalendarCreate = computed(() => !isDemoRoute.value && !demoModeEnabled.value)
+/** DEMO_MODE write guard forbids POST .../events; hide broken + / Add Event UX. */
+const allowAddEvent = computed(() => !demoModeEnabled.value)
+/** Layer create uses PATCH /calendars/:id, also forbidden in DEMO_MODE. */
+const allowLayerCreate = computed(() => !demoModeEnabled.value)
 const isBusy = computed(
   () =>
     isLoading.value ||
@@ -363,7 +367,7 @@ async function handleSplitEvent(payload: { scheduledItemId: string; parts: numbe
 }
 
 function handleRequestAddEvent(dateIso?: string) {
-  if (!allowCalendarCreate.value || !selectedCalendar.value) return
+  if (!allowAddEvent.value || !selectedCalendar.value) return
   const targetDate =
     dateIso ??
     (viewDate.value
@@ -510,6 +514,7 @@ function closeAddEventModal() {
         :calendar="selectedCalendar"
         :selected-day-id="selectedDayId"
         :view-date="viewDate"
+        :allow-layer-create="allowLayerCreate"
         @update:viewDate="(d: Date) => viewDate = d"
         @jump="(d: Date) => { viewMode = 'month'; viewDate = d }"
         @select-day="handleSelectDay"
@@ -520,7 +525,7 @@ function closeAddEventModal() {
           <ViewModeSelector v-model="viewMode" />
           <div class="flex flex-wrap gap-2">
             <Button
-              v-if="allowCalendarCreate"
+              v-if="allowAddEvent"
               variant="secondary"
               :disabled="isBusy || !selectedCalendar"
               @click="handleRequestAddEvent()"
@@ -564,6 +569,7 @@ function closeAddEventModal() {
           :view-date="viewDate"
           :visible-layer-keys="visibleLayerKeys"
           :ghost-style="ghostStyle"
+          :can-add-event="allowAddEvent"
           @select-day="handleSelectDay"
           @shift-day="handleShiftCalendar"
           @update:viewDate="(d: Date) => viewDate = d"
@@ -576,7 +582,8 @@ function closeAddEventModal() {
           :selected-day-id="selectedDayId"
           :visible-layer-keys="visibleLayerKeys"
           :view-date="viewDate"
-           :ghost-style="ghostStyle"
+          :ghost-style="ghostStyle"
+          :can-add-event="allowAddEvent"
           @select-day="handleSelectDay"
           @update:viewDate="(d: Date) => viewDate = d"
           @add-event="(detail) => handleRequestAddEvent(detail.date)"

@@ -20,22 +20,29 @@ type DisplayItem = {
   globalOffset?: number
 }
 
-const props = defineProps<{
-  date: Date
-  displayItems: DisplayItem[]
-  selectedDayId: string | null
-  hoveredEventId: string | null
-  draggingSegmentId: string | null
-  isDragging: boolean
-  dragOverKey: string | null
-  todayIso: string
-  isSameMonth: boolean
-  visibleMonth: Date
-  ghostStyle: 'connected' | 'dashed'
-  cellGapPx: number
-  cellPaddingPx: number
-  getLayerColor: (layerKey: string) => string
-}>()
+const props = withDefaults(
+  defineProps<{
+    date: Date
+    displayItems: DisplayItem[]
+    selectedDayId: string | null
+    hoveredEventId: string | null
+    draggingSegmentId: string | null
+    isDragging: boolean
+    dragOverKey: string | null
+    todayIso: string
+    isSameMonth: boolean
+    visibleMonth: Date
+    ghostStyle: 'connected' | 'dashed'
+    cellGapPx: number
+    cellPaddingPx: number
+    getLayerColor: (layerKey: string) => string
+    /** When false, hide the day-cell quick-add (+) control. */
+    canAddEvent?: boolean
+  }>(),
+  {
+    canAddEvent: true,
+  }
+)
 
 const emit = defineEmits<{
   (event: 'select-day', dayId: string): void
@@ -75,6 +82,7 @@ const isOtherMonth = computed(() => !props.isSameMonth)
       {{ date.getDate() }}
     </div>
     <button
+      v-if="canAddEvent"
       type="button"
       class="absolute right-2 top-2 hidden rounded-full border border-slate-200 bg-white px-1 text-xs font-semibold text-slate-500 shadow-sm transition hover:bg-slate-100 group-hover:inline-flex dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
       @click.stop="emit('add-event', { date: dateKey })"

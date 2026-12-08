@@ -25,6 +25,10 @@ describe('portfolioSample', () => {
     expect(plan?.templateConfig?.itemCount).toBe(PORTFOLIO_SAMPLE_ITEM_COUNT)
     expect(PORTFOLIO_SAMPLE_ITEM_COUNT).toBeLessThan(170)
 
+    const exceptions = payload.layers?.find((layer) => layer.key === 'exceptions')
+    expect(exceptions?.kind).toBe('exception')
+    expect(exceptions?.chainBehavior).toBe('independent')
+
     expect(payload.initialExceptions).toHaveLength(3)
     expect(payload.initialExceptions?.map((entry) => entry.date)).toEqual([
       '2026-03-06',
