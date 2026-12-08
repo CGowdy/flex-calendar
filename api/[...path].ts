@@ -9,6 +9,8 @@ import { ensurePortfolioSample } from '../src/server/services/demoSeedService.js
 
 /**
  * Vercel Node serverless entry for the Fastify API.
+ * Required catch-all (`[...path]`) so multi-segment routes like `/api/demo/status`
+ * are routed here — optional `[[...path]]` only matched a single segment on Vite.
  * Same-origin `/api/*` keeps the SPA free of CORS / VITE_API_URL for the demo host.
  */
 const app = buildServer()
