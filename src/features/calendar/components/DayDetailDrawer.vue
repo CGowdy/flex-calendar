@@ -65,11 +65,12 @@ function formatDateDisplay(iso: string | undefined): string {
   return formatDate(iso, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function handleDateChange(newDate: string) {
+function handleDateChange(newDate: string | number) {
   // Don't update shiftByDays when syncing from props
-  if (state.isSyncingDate || !props.day || !newDate) return
+  const dateValue = String(newDate)
+  if (state.isSyncingDate || !props.day || !dateValue) return
   
-  const targetDate = parseIsoDate(newDate)
+  const targetDate = parseIsoDate(dateValue)
   
   // Calculate the difference in days
   const diff = daysBetween(props.day.date, targetDate)
